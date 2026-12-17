@@ -19,9 +19,22 @@ data class Model(
     val variantName: String,
     val targetHardware: String? = null,
     val maxContextTokens: Int = 8192
-)
+) {
+    /** Runs on the desktop: nothing to download, and it loads by reaching the endpoint. */
+    val isRemote: Boolean get() = BackendType.REMOTE in supportedBackends
+}
 
 object ModelBank {
+    /**
+     * The Snapdragon phone builds were pulled from the repo's `main` on 2026-10-19 (SM8850 was up
+     * for only a few hours) and haven't come back, so they're pinned to the last revision that has
+     * both. They're AOT-compiled for an October Qualcomm runtime: experimental, not guaranteed to
+     * load on newer LiteRT-LM.
+     */
+    private const val QUALCOMM_NPU_BASE_URL =
+        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
+            "c9190371a5b7a1129af8da87e10b60e1ff9c8967"
+
     val embeddingModel = Model(
         id = "bert-embedder-litert",
         name = "BERT Text Embedder (LiteRT)",
@@ -44,6 +57,31 @@ object ModelBank {
     val generativeModels: List<Model>
         get() = models.filter { !it.isEmbedding }
 
+    /**
+     * The desktop's model (whatever llama-server serves, Qwen today) with this phone's tools,
+     * memory and documents. Not in [models]: there's nothing to download or list in the gallery.
+     * Its context budget is replaced by the one measured when it loads.
+     */
+    val deskModel = Model(
+        id = "desk-remote",
+        name = "Desktop model",
+        size = 0L,
+        description = "The desktop's model over Tailscale, with this phone's tools, memory and documents.",
+        requiredRAM = 0L,
+        downloadUrl = "",
+        extension = "remote",
+        supportedBackends = listOf(BackendType.REMOTE),
+        provider = "DAEX Desk",
+        familyId = "desk",
+        familyName = "Desktop",
+        sizeName = "",
+        variantName = "Desktop",
+        maxContextTokens = 16_000
+    )
+
+    /** A model by id, the desktop's included. */
+    fun find(id: String): Model? = generativeModels.find { it.id == id } ?: deskModel.takeIf { it.id == id }
+
     val models: List<Model> = listOf(
         Model(
             id = "gemma-4-E2B-it-litert-lm",
@@ -65,10 +103,10 @@ object ModelBank {
         Model(
             id = "gemma-4-E2B-it-qualcomm-sm8750",
             name = "Gemma 4-E2B-it (Qualcomm SM8750)",
-            size = 2_590_000_000L,
+            size = 2_724_793_461L,
             description = "Gemma 4-E2B-it AOT compiled for Snapdragon 8 Elite (SM8750). Testing NPU compatibility.",
             requiredRAM = 1_500_000_000L,
-            downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it_qualcomm_sm8750.litertlm",
+            downloadUrl = "$QUALCOMM_NPU_BASE_URL/gemma-4-E2B-it_qualcomm_sm8750.litertlm",
             extension = "litertlm",
             supportedBackends = listOf(BackendType.NPU),
             provider = "Google",
@@ -77,6 +115,24 @@ object ModelBank {
             sizeName = "E2B",
             variantName = "Qualcomm NPU (S25)",
             targetHardware = "SM8750",
+            maxContextTokens = 32000
+        ),
+        Model(
+            id = "gemma-4-E2B-it-qualcomm-sm8850",
+            name = "Gemma 4-E2B-it (Qualcomm SM8850)",
+            size = 2_732_199_029L,
+            description = "Gemma 4-E2B-it AOT compiled for Snapdragon 8 Elite Gen 5 (SM8850). " +
+                "Testing NPU compatibility.",
+            requiredRAM = 1_500_000_000L,
+            downloadUrl = "$QUALCOMM_NPU_BASE_URL/gemma-4-E2B-it_qualcomm_sm8850.litertlm",
+            extension = "litertlm",
+            supportedBackends = listOf(BackendType.NPU),
+            provider = "Google",
+            familyId = "gemma-4",
+            familyName = "Gemma 4",
+            sizeName = "E2B",
+            variantName = "Qualcomm NPU (S26)",
+            targetHardware = "SM8850",
             maxContextTokens = 32000
         ),
         Model(
@@ -116,13 +172,21 @@ object ModelBank {
         embeddingModel
     )
 
+    /**
+     * Pinned to the last revision that still has the files: on 2026-09-08 the repo's `main` was
+     * emptied (only .gitattributes is left), so `resolve/main/...` returns 404. A revision id
+     * can't change under us, so the sizes below stay right.
+     */
+    private const val KOKORO_BASE_URL =
+        "https://huggingface.co/csukuangfj/kokoro-en-v0_19/resolve/92805c485745946a0d945562d3aba19e7cbb2104"
+
     val kokoroModel = Model(
         id = "kokoro-model",
         name = "Kokoro TTS Model",
         size = 345_555_491L,
         description = "Kokoro TTS ONNX model",
         requiredRAM = 128_000_000L,
-        downloadUrl = "https://huggingface.co/csukuangfj/kokoro-en-v0_19/resolve/main/model.onnx",
+        downloadUrl = "$KOKORO_BASE_URL/model.onnx",
         extension = "onnx",
         provider = "Hexgrad",
         familyId = "kokoro",
@@ -138,7 +202,7 @@ object ModelBank {
         size = 5_755_904L,
         description = "Kokoro TTS Voice profiles bin",
         requiredRAM = 0L,
-        downloadUrl = "https://huggingface.co/csukuangfj/kokoro-en-v0_19/resolve/main/voices.bin",
+        downloadUrl = "$KOKORO_BASE_URL/voices.bin",
         extension = "bin",
         provider = "Hexgrad",
         familyId = "kokoro",
@@ -154,7 +218,7 @@ object ModelBank {
         size = 1_078L,
         description = "Kokoro TTS Token mapping",
         requiredRAM = 0L,
-        downloadUrl = "https://huggingface.co/csukuangfj/kokoro-en-v0_19/resolve/main/tokens.txt",
+        downloadUrl = "$KOKORO_BASE_URL/tokens.txt",
         extension = "txt",
         provider = "Hexgrad",
         familyId = "kokoro",

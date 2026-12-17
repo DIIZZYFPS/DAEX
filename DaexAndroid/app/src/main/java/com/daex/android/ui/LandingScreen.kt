@@ -1251,7 +1251,8 @@ private fun isTargetHardwareCompatible(targetHardware: String, specs: DeviceSpec
 
     return when (target) {
         "sm8850" -> {
-            board.contains("sm8850") || board.contains("cliffs") || hardware.contains("sm8850") || model.contains("s948")
+            listOf("sm8850", "canoe", "cliffs").any { board.contains(it) } ||
+                hardware.contains("sm8850") || model.contains("s948")
         }
         "sm8750" -> {
             board.contains("sm8750") || board.contains("sun") || hardware.contains("sm8750") || model.contains("s938")

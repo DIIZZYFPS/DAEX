@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.remember
 import com.daex.android.ui.viewmodels.AudioSessionViewModel
 import com.daex.android.ui.viewmodels.ChatViewModel
+import com.daex.android.ui.viewmodels.DeskViewModel
 import com.daex.android.ui.viewmodels.OnboardingViewModel
 import com.daex.android.ui.viewmodels.SettingsViewModel
 import com.daex.android.ui.viewmodels.TtsViewModel
@@ -24,6 +25,7 @@ import com.daex.android.framework.DaexEmbedder
 import com.daex.android.data.DaexRagImpl
 import com.daex.android.ui.theme.DaexAppTheme
 import com.daex.android.ui.theme.DesignTokens
+import com.daex.android.ui.DeskScreen
 import com.daex.android.ui.ExecutionScreen
 import com.daex.android.ui.GalleryScreen
 import com.daex.android.ui.SettingsScreen
@@ -48,7 +50,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import java.io.File
 
 enum class Screen {
-    LANDING, EXECUTION, GALLERY, SETTINGS
+    LANDING, EXECUTION, GALLERY, SETTINGS, DESK
 }
 
 class MainActivity : ComponentActivity() {
@@ -64,7 +66,11 @@ class MainActivity : ComponentActivity() {
         val modelManager = ModelManager(this)
         val daexEmbedder = DaexEmbedder(this, modelManager)
         val daexMemory = DaexMemory(boxStore, daexEmbedder, this.applicationContext)
-        val daexService = com.daex.android.framework.DaexServiceImpl(this, daexMemory)
+        // On-device LiteRT, or the desktop's model through the phone's turn loop: whichever is loaded.
+        val daexService = com.daex.android.framework.EngineRouter(
+            local = com.daex.android.framework.DaexServiceImpl(this, daexMemory),
+            remote = com.daex.android.framework.remote.RemoteDaexService(this, daexMemory)
+        )
         val daexCoreMemory = com.daex.android.framework.DaexCoreMemoryImpl(this)
         val daexRag = DaexRagImpl(this.applicationContext, boxStore, daexEmbedder)
         val daexSkillManager = com.daex.android.data.DaexSkillManagerImpl(this)
@@ -113,6 +119,7 @@ class MainActivity : ComponentActivity() {
                     ttsViewModel = ttsViewModel
                 )
             }
+            val deskViewModel = remember { DeskViewModel(preferences = daexPreferences) }
             val onboardingViewModel = remember {
                 OnboardingViewModel(preferences = daexPreferences)
             }
@@ -196,7 +203,17 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = Screen.LANDING
                                 },
                                 onOpenGallery = { currentScreen = Screen.GALLERY },
-                                onOpenSettings = { currentScreen = Screen.SETTINGS }
+                                onOpenSettings = { currentScreen = Screen.SETTINGS },
+                                onOpenDesk = { currentScreen = Screen.DESK }
+                            )
+                        }
+                        Screen.DESK -> {
+                            val isAuraEnabled by settingsViewModel.isAuraEnabled.collectAsState()
+                            DeskScreen(
+                                deskViewModel = deskViewModel,
+                                ttsViewModel = ttsViewModel,
+                                isAuraEnabled = isAuraEnabled,
+                                onBack = { currentScreen = Screen.EXECUTION }
                             )
                         }
                         Screen.GALLERY -> {

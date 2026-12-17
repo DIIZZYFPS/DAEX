@@ -105,7 +105,8 @@ fun ExecutionScreen(
     modelManager: ModelManager,
     onBack: () -> Unit,
     onOpenGallery: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenDesk: (() -> Unit)? = null
 ) {
     val messages by chatViewModel.messages.collectAsState()
     val activePermission by chatViewModel.activePermission.collectAsState()
@@ -1137,7 +1138,14 @@ fun ExecutionScreen(
             },
             onOpenMarketplace = { selectorVisible = false; onOpenGallery() },
             downloadedModelIds = downloadedModelIds,
-            onDelete = { settingsViewModel.deleteModel(it) }
+            onDelete = { settingsViewModel.deleteModel(it) },
+            onOpenDesk = onOpenDesk?.let { open -> { selectorVisible = false; open() } },
+            onUseDesktopModel = {
+                settingsViewModel.triggerHapticFeedback(context)
+                selectedModel = com.daex.android.domain.ModelBank.deskModel
+                selectorVisible = false
+                settingsViewModel.loadModel(com.daex.android.domain.ModelBank.deskModel)
+            }
         )
 
         Sidebar(

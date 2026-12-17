@@ -3,6 +3,21 @@
 This document outlines the strategic phases for evolving DAEX from a simple LLM wrapper into an autonomous on-device AI engine.
 
 
+## Desk link (2026-12-16)
+**Goal:** Use the desktop agent (ICARUS in DAEX Desk) from the phone, as a "cloud model" that is really your own machine, reached over Tailscale.
+
+- [x] **Follow the desktop session from the phone**: a "desk" entry in the engine picker opens a separate Desk screen that speaks the Portal's v1 protocol (`framework/desk/`): hello with `since`, events shown once and in order, reconnect with backoff, a clean restart when the desktop moves to a new session, and the Portal's refusals ("not a known device", "no session to follow yet") shown as messages. The phone asks, stops a turn and starts a new conversation; questions typed in the TUI appear too. Work shows as one dim live line, answers as plain text with listen. It is not a `DaexService` and touches none of the on-device chat, memory or documents. Cleartext `ws://` is allowed only for `*.ts.net`. Verified against the real Portal: an unpaired phone got the pairing message; after `python -m portal devices add diizzy`, a question asked from the phone was answered by ICARUS within seconds and showed in the TUI's conversation.
+- [ ] **Answer approvals from the phone**: now that the desktop session can write files and run commands, each such call waits for a person. The phone declares `approvals: true`. It shows a waiting request as a card above the input: the summary, the diff or command, when it expires, and approve / deny / always ("always" isn't offered for sensitive requests). The live line says it's waiting. The card closes only when the Portal says how the request ended. A request resent after a reconnect is no longer dropped as a repeat. If the phone lacks the `approve` permission, the card shows the exact command to run. Built and unit-tested; not yet tried against a real request.
+- [ ] **Projects on the Desk screen**: the desktop's conversation is no longer tied to one folder. The line above the chat shows the open project ("in daex-desk", or "no project open"); tap it to choose another listed project, or none, for everyone following. When the project changes, by the agent, the TUI or a device, the chat says so. An older Portal's folder still shows as before. Unit-tested; not yet tried against the real Portal.
+- [x] **Only MagicDNS addresses**: the address box refuses IPs and short names with a hint, because the network config allows the unencrypted link only to `*.ts.net`.
+- [ ] **The desktop's model in the phone's own chat**: "desktop model" in the engine picker runs the desktop's model (llama-server, Qwen today) with this phone's tools, memory, documents and conversation history. On-device models are unchanged (LiteRT runs their tools). Built:
+  - a small turn loop (`framework/turn/`), a Kotlin cut of DAEX-Desk's `harness.py`: tool calls run through LiteRT's `ToolManager`, so the remote model gets the same tools and permission prompts; tool output keeps its start and end; old results shrink to stubs; a model out of turns is asked for an answer
+  - an OpenAI-format streaming client and `RemoteDaexService`; the context budget comes from the server (`/props`) instead of the fixed 4,096
+  - an `EngineRouter` that releases one engine when the other loads, and keeps the on-device model if the desktop can't be reached
+
+  Unit-tested, and the request shape was checked against the real llama-server (a streamed tool call came back as expected). Not yet tried from the phone. llama-server is reached directly on port 8080 for now; it should go through the Portal with a device permission.
+- [ ] **Desk-side wishes (raise in DAEX-Desk, not here)**: Markdown replies for phone-started turns, streaming text, starting a session from the phone, a notification when a long turn finishes (an approval waiting is the main case), and saying in the `hello` what this device may do, so the phone can tell before an answer is refused.
+
 ## Feature Improvements (2026-07-12 review)
 **Goal:** Beta hardening is done. These make the assistant itself smarter and more capable, independent of the UI it's presented through.
 

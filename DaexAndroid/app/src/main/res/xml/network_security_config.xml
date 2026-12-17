@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DAEX Desk: the Portal is plain ws:// on the desktop's tailnet name. Tailscale encrypts the link
+  itself, so cleartext is allowed for *.ts.net (MagicDNS) only; everything else keeps the default.
+  Don't use `tailscale serve` for TLS instead: the Portal would see localhost and lose the phone's
+  identity, which is how it authorises the device.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ts.net</domain>
+    </domain-config>
+</network-security-config>

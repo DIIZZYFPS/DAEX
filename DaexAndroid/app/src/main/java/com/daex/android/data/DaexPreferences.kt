@@ -53,6 +53,9 @@ class DaexPreferences(private val context: Context) {
         val MESSAGE_BACKFILL_DONE = booleanPreferencesKey("message_backfill_done")
         val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
 
+        // DAEX Desk: where the desktop's Portal is (a MagicDNS name or Tailscale address).
+        val DESK_ADDRESS = stringPreferencesKey("desk_address")
+
         // Bundled system document (assets/about_daex.md) used to ground cold-start suggested
         // prompts in real RAG retrieval instead of a blind, context-less model guess. Bump
         // ABOUT_DAEX_CONTENT_VERSION whenever the file's content changes, so devices that
@@ -193,6 +196,14 @@ class DaexPreferences(private val context: Context) {
 
     val lastSeenVersionFlow: Flow<String?> = context.dataStore.data.map { preferences ->
         preferences[LAST_SEEN_VERSION]
+    }
+
+    val deskAddressFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[DESK_ADDRESS].orEmpty()
+    }
+
+    suspend fun setDeskAddress(address: String) {
+        context.dataStore.edit { preferences -> preferences[DESK_ADDRESS] = address.trim() }
     }
 
     suspend fun setLastSeenVersion(version: String) {

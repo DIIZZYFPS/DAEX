@@ -115,6 +115,29 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Qualcomm's QNN runtime ships every Hexagon generation plus the on-device compiler
+            // (~250 MB). The Snapdragon models are compiled ahead of time, so only the runtime and
+            // the NPU code for the phones the bank targets are kept: V79 = 8 Elite (SM8750),
+            // V81 = 8 Elite Gen 5 (SM8850).
+            excludes += listOf(
+                // on-device model compilation only; the bank's NPU models are precompiled
+                "**/libLiteRtCompilerPlugin_Qualcomm.so",
+                "**/libQnnHtpPrepare.so",
+                "**/libQnnGpu.so",
+                "**/libQnnDsp.so",
+                "**/libQnnDspV66Skel.so",
+                "**/libQnnDspV66Stub.so",
+                "**/libQnnHtpV68Skel.so",
+                "**/libQnnHtpV68Stub.so",
+                "**/libQnnHtpV69Skel.so",
+                "**/libQnnHtpV69Stub.so",
+                "**/libQnnHtpV73Skel.so",
+                "**/libQnnHtpV73Stub.so",
+                "**/libQnnHtpV75Skel.so",
+                "**/libQnnHtpV75Stub.so",
+                "**/libQnnHtpV85Skel.so",
+                "**/libQnnHtpV85Stub.so",
+            )
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -147,11 +170,23 @@ dependencies {
     // Networking
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // JSON for the DAEX Desk Portal's events (framework/desk). Already on the classpath through
+    // LiteRT-LM; declared so the Desk code doesn't depend on that by accident.
+    implementation("com.google.code.gson:gson:2.14.0")
+
     // Markdown
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.25.0")
 
     // LiteRT-LM Inference Engine
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+
+    // Qualcomm QNN runtime for the Snapdragon NPU models (see packaging excludes above). The
+    // models were compiled with QAIRT 2.50, but LiteRT 2.4's dispatch needs a QNN System API of at
+    // least 1.16, which 2.50 doesn't have; newer runtimes still run older compiled models.
+    implementation("com.qualcomm.qti:qnn-runtime:2.53.0")
+    // LiteRT's Qualcomm dispatch library. It must match the LiteRT runtime that litertlm-android
+    // pulls in (2.4.1 for 0.20.1): an older build fails to dlopen ("LiteRtQualcommOptionsGet").
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.4.1")
     
     // Sherpa-ONNX offline speech engine
     implementation("com.github.k2-fsa:sherpa-onnx:v1.13.1")

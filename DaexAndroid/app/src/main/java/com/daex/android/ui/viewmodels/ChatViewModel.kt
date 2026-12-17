@@ -15,7 +15,6 @@ import com.daex.android.domain.ModelBank
 import com.daex.android.domain.PermissionRequest
 import com.daex.android.framework.DaexCoreMemory
 import com.daex.android.framework.DaexService
-import com.daex.android.framework.DaexServiceImpl
 import com.daex.android.framework.Message
 import com.daex.android.framework.ModelDownloadService
 import kotlinx.coroutines.Job
@@ -898,7 +897,7 @@ class ChatViewModel(
     fun cancelGeneration() {
         val job = generationJob
         job?.cancel()
-        (daexService as? DaexServiceImpl)?.cancelGeneration()
+        daexService.cancelGeneration()
         ttsViewModel.stopPlayback()
         // Do NOT set _isGenerating.value = false here when a job exists: cancel()
         // only requests cancellation, it doesn't wait for the coroutine to unwind.

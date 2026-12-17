@@ -8,16 +8,19 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.StatFs
 import android.util.Log
+import com.daex.android.data.DaexMemory
 import com.daex.android.data.DaexSkillManager
 import com.daex.android.data.DaexSkillManagerImpl
 import com.google.ai.edge.litertlm.Tool
 import com.google.ai.edge.litertlm.ToolParam
+import com.google.ai.edge.litertlm.ToolProvider
 import com.google.ai.edge.litertlm.ToolSet
+import com.google.ai.edge.litertlm.tool
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.runBlocking
 
 /**
  * One entry per individually-toggleable tool (Settings UI + the disabled-tool-id preference).
@@ -234,4 +237,26 @@ class RunIntentTool(private val onStatusUpdate: ((String?) -> Unit)? = null) : T
             onStatusUpdate?.invoke(null)
         }
     }
+}
+
+/**
+ * The phone's tools the user has left on, for either engine: LiteRT runs them itself, the turn
+ * loop through a ToolManager.
+ */
+fun deviceTools(
+    context: android.content.Context,
+    daexMemory: DaexMemory?,
+    disabledToolIds: Set<String>,
+    onRequestPermission: (suspend (String, String) -> Boolean)?,
+    onStatusUpdate: ((String?) -> Unit)?
+): List<ToolProvider> = buildList {
+    if ("deviceTime" !in disabledToolIds) add(tool(DeviceTimeTool(onStatusUpdate)))
+    if ("batteryStatus" !in disabledToolIds) add(tool(BatteryStatusTool(context, onStatusUpdate)))
+    if ("storageStatus" !in disabledToolIds) add(tool(StorageStatusTool(context, onStatusUpdate)))
+    if ("deviceInfo" !in disabledToolIds) add(tool(DeviceInfoTool(onStatusUpdate)))
+    if ("skills" !in disabledToolIds) add(tool(SkillTools(context, onStatusUpdate)))
+    if ("launchApp" !in disabledToolIds) add(tool(LaunchAppTool(context, onRequestPermission, onStatusUpdate)))
+    if ("sendEmail" !in disabledToolIds) add(tool(SendEmailTool(context, onStatusUpdate)))
+    if ("runIntent" !in disabledToolIds) add(tool(RunIntentTool(onStatusUpdate)))
+    if ("recallMemory" !in disabledToolIds && daexMemory != null) add(tool(RecallMemoryTool(daexMemory, onStatusUpdate)))
 }

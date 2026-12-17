@@ -1,5 +1,6 @@
 package com.daex.android.ui.viewmodels
 
+import android.os.VibrationEffect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daex.android.data.DaexPreferences
@@ -9,13 +10,15 @@ import com.daex.android.data.ModelDownloadState
 import com.daex.android.data.ModelManager
 import com.daex.android.domain.Model
 import com.daex.android.framework.BackendType
-import com.daex.android.ui.theme.DesignTokens
 import com.daex.android.framework.DaexService
 import com.daex.android.framework.DeviceService
 import com.daex.android.framework.DeviceSpecs
 import com.daex.android.framework.ModelDownloadService
 import com.daex.android.framework.ToolRegistry
-import android.os.VibrationEffect
+import com.daex.android.framework.remote.DeskModel
+import com.daex.android.framework.remote.DeskModelDiscovery
+import com.daex.android.framework.remote.RemoteDaexService
+import com.daex.android.ui.theme.DesignTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -220,8 +223,8 @@ class SettingsViewModel(
             val backendStr = preferences?.lastUsedBackendFlow?.firstOrNull() ?: "CPU"
             android.util.Log.d("DaexAutoload", "Autoload check: modelId=$modelId, backend=$backendStr")
             if (modelId != null) {
-                val model = com.daex.android.domain.ModelBank.generativeModels.find { it.id == modelId }
-                val isDownloaded = model?.let { modelManager?.isModelDownloaded(it) } ?: false
+                val model = com.daex.android.domain.ModelBank.find(modelId)
+                val isDownloaded = model?.let { it.isRemote || modelManager?.isModelDownloaded(it) == true } ?: false
                 android.util.Log.d("DaexAutoload", "Model found: ${model?.name}, isDownloaded=$isDownloaded")
                 if (model != null && isDownloaded) {
                     val savedBackend = try {
@@ -534,6 +537,10 @@ class SettingsViewModel(
             return
         }
         _currentModel.value = model
+        if (model.isRemote) {
+            loadDesktopModel(model)
+            return
+        }
         viewModelScope.launch {
             if (modelManager == null) return@launch
 
@@ -596,6 +603,38 @@ class SettingsViewModel(
             } catch (e: Exception) {
                 _modelStatus.value = ModelStatus.ERROR
                 _errorMessage.value = e.message ?: "Failed to load model"
+            }
+        }
+    }
+
+    /**
+     * The desktop's model: ask the Portal at the saved Desk address where it lends it, reach it
+     * there and size the context budget from it. The on-device model stays loaded if the
+     * desktop can't be reached.
+     */
+    private fun loadDesktopModel(model: Model) {
+        viewModelScope.launch {
+            _modelStatus.value = ModelStatus.LOADING
+            _errorMessage.value = null
+            val address = preferences?.deskAddressFlow?.firstOrNull().orEmpty()
+            val found = DeskModelDiscovery.discover(address, RemoteDaexService.defaultHttp())
+            if (found is DeskModel.Unavailable) {
+                _modelStatus.value = ModelStatus.ERROR
+                _errorMessage.value = found.reason
+                return@launch
+            }
+            val endpoint = (found as DeskModel.Found).endpoint
+            try {
+                val backend = daexService.initContext(endpoint, BackendType.REMOTE, false)
+                _selectedBackend.value = backend
+                _hardwareState.value = "DESK"
+                _currentModel.value = model.copy(maxContextTokens = daexService.contextBudget ?: model.maxContextTokens)
+                _modelStatus.value = ModelStatus.READY
+                preferences?.setLastUsedModel(model.id, backend.name)
+                onModelReadyForFirstTime?.invoke()
+            } catch (e: Exception) {
+                _modelStatus.value = ModelStatus.ERROR
+                _errorMessage.value = e.message ?: "Couldn't reach the desktop model"
             }
         }
     }

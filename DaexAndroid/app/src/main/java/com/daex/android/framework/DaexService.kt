@@ -22,7 +22,10 @@ import com.google.ai.edge.litertlm.Role as LiteRtRole
 enum class BackendType {
     CPU,
     GPU,
-    NPU
+    NPU,
+
+    /** The desktop's model, reached over the network; nothing runs on the phone. */
+    REMOTE
 }
 
 data class Message(
@@ -60,6 +63,12 @@ interface DaexService {
     ): GenerationResult
     suspend fun generateSilent(prompt: String, maxTokens: Int = 512): String
     fun isLoaded(): Boolean
+
+    /** Stops the generation in progress, if the engine can. */
+    fun cancelGeneration() {}
+
+    /** The token budget the engine was sized to, when it knows better than the model entry. */
+    val contextBudget: Int? get() = null
 }
 
 data class GenerationResult(
@@ -119,12 +128,21 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
 
                 val backend = when (backendType) {
                     BackendType.NPU -> {
+                        // The Hexagon half of QNN (libQnnHtpV*Skel.so) is loaded by the NPU's own
+                        // loader, which only searches ADSP_LIBRARY_PATH - point it at our libs.
+                        val nativeDir = context.applicationInfo.nativeLibraryDir
+                        android.system.Os.setenv(
+                            "ADSP_LIBRARY_PATH",
+                            "$nativeDir;/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/system/lib/rfsa/adsp;/dsp",
+                            true
+                        )
                         val targetLibDir = prepareDispatchLibrary()
                         Log.i(TAG, "Using dispatch library dir for NPU backend: $targetLibDir")
                         Backend.NPU(targetLibDir)
                     }
                     BackendType.GPU -> Backend.GPU()
                     BackendType.CPU -> Backend.CPU() // Let LiteRT manage thread count optimally
+                    BackendType.REMOTE -> throw IllegalArgumentException("a desktop model doesn't load on the phone")
                 }
 
                 val config = EngineConfig(
@@ -174,9 +192,9 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
                         Log.w("DaexService", "GPU initialization failed, attempting fallback to CPU", e)
                         initContext(modelPath, BackendType.CPU, isSpeculativeDecodingEnabled)
                     }
-                    BackendType.CPU -> {
+                    BackendType.CPU, BackendType.REMOTE -> {
                         isLoaded = false
-                        Log.e("DaexService", "Failed to initialize LiteRT-LM Engine on CPU", e)
+                        Log.e("DaexService", "Failed to initialize LiteRT-LM Engine on $backendType", e)
                         throw e
                     }
                 }
@@ -296,53 +314,15 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
             Log.d(TAG, "Reusing existing conversation (id=$conversationId) - skipping full history re-prefill")
             conversation!!
         } else {
-            val systemInstructionText = buildString {
-                // Base persona is always present - a custom system prompt used to fully replace
-                // it, silently dropping disclaimer-avoidance and timestamp-handling. It's now an
-                // always-on layer with custom instructions appended additively below, kept to
-                // short, non-redundant sentences since this is rebuilt every text-chat turn and
-                // shares a single 4096-token budget with RAG context, history, and the response.
-                append("Your name is Icarus. You are DAEX's on-device assistant. Respond with precision and directness; avoid all meta-commentary unless asked.\n")
-                if (!isLiveVoiceActive) {
-                    append("Chat history turns are prefixed with relative timestamps like '[5m ago]'. Do not add timestamp prefixes to your own response.\n\n")
-                } else {
-                    append("\n")
-                }
-
-                if (isToolCallingEnabled) {
-                    val summary = ToolRegistry.capabilitySummary(disabledToolIds)
-                    if (summary.isNotBlank()) {
-                        append("You can use tools for: $summary.\n\n")
-                    }
-                }
-
-                if (customSystemPrompt.isNotBlank()) {
-                    append("Additional instructions from the user (apply on top of the above; they do not override your core identity or the timestamp rule):\n")
-                    append(customSystemPrompt)
-                    append("\n\n")
-                }
-
-                try {
-                    val formatter = java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a", java.util.Locale.getDefault())
-                    val currentDateTimeStr = formatter.format(java.util.Date())
-                    append("Current Reference Time: $currentDateTimeStr\n\n")
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to format current date time for system prompt", e)
-                }
-
-                if (systemContext.isNotBlank()) {
-                    append("<global_memory>\n")
-                    append(systemContext)
-                    append("\n</global_memory>\n\n")
-                    append("The above is your persistent memory. Use it to personalize your responses. Do NOT mention your memory or refer to it, and do NOT attempt to update it yourself.\n")
-                }
-
-                if (maxTokens <= 256) {
-                    append("\nIMPORTANT CONSTRAINT: The user has requested an extremely brief response. Keep both your internal thinking/reasoning and final response very short, concise, and direct (under 50 words).\n")
-                } else if (maxTokens <= 512) {
-                    append("\nIMPORTANT CONSTRAINT: The user has requested a concise response. Keep your reasoning and final response relatively brief.\n")
-                }
-            }
+            val systemInstructionText = assistantInstructions(
+                where = "on-device assistant",
+                isLiveVoiceActive = isLiveVoiceActive,
+                isToolCallingEnabled = isToolCallingEnabled,
+                disabledToolIds = disabledToolIds,
+                customSystemPrompt = customSystemPrompt,
+                systemContext = systemContext,
+                maxTokens = maxTokens
+            )
 
             // Separate user's latest prompt from the conversation history
             val history = messages.dropLast(1)
@@ -401,17 +381,7 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
             )
 
             val tools = if (isToolCallingEnabled) {
-                buildList {
-                    if ("deviceTime" !in disabledToolIds) add(tool(DeviceTimeTool(onStatusUpdate)))
-                    if ("batteryStatus" !in disabledToolIds) add(tool(BatteryStatusTool(context, onStatusUpdate)))
-                    if ("storageStatus" !in disabledToolIds) add(tool(StorageStatusTool(context, onStatusUpdate)))
-                    if ("deviceInfo" !in disabledToolIds) add(tool(DeviceInfoTool(onStatusUpdate)))
-                    if ("skills" !in disabledToolIds) add(tool(SkillTools(context, onStatusUpdate)))
-                    if ("launchApp" !in disabledToolIds) add(tool(LaunchAppTool(context, onRequestPermission, onStatusUpdate)))
-                    if ("sendEmail" !in disabledToolIds) add(tool(SendEmailTool(context, onStatusUpdate)))
-                    if ("runIntent" !in disabledToolIds) add(tool(RunIntentTool(onStatusUpdate)))
-                    if ("recallMemory" !in disabledToolIds && daexMemory != null) add(tool(RecallMemoryTool(daexMemory, onStatusUpdate)))
-                }
+                deviceTools(context, daexMemory, disabledToolIds, onRequestPermission, onStatusUpdate)
             } else {
                 emptyList()
             }
@@ -564,7 +534,7 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
 
     override fun isLoaded(): Boolean = isLoaded
     
-    fun cancelGeneration() {
+    override fun cancelGeneration() {
         try {
             conversation?.cancelProcess()
         } catch (e: Exception) {
@@ -678,6 +648,23 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
             }
         }
         
+        // LiteRT points ADSP_LIBRARY_PATH and its QNN lookups at this directory, so Qualcomm's
+        // runtime (libQnn*.so, including the Hexagon-side Skel) has to be reachable from here too.
+        val qnnLibs = if (libName.contains("Qualcomm")) {
+            java.io.File(context.applicationInfo.nativeLibraryDir)
+                .listFiles { f -> f.name.startsWith("libQnn") && f.name.endsWith(".so") }
+                .orEmpty()
+        } else {
+            emptyArray()
+        }
+        qnnLibs.forEach { lib ->
+            try {
+                android.system.Os.symlink(lib.absolutePath, java.io.File(dispatchDir, lib.name).absolutePath)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to link ${lib.name} into the dispatch dir", e)
+            }
+        }
+
         return dispatchDir.absolutePath
     }
 }

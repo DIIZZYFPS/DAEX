@@ -35,7 +35,9 @@ fun ModelSelectorModal(
     onSelect: (Model) -> Unit,
     onOpenMarketplace: () -> Unit,
     downloadedModelIds: Set<String>,
-    onDelete: ((Model) -> Unit)? = null
+    onDelete: ((Model) -> Unit)? = null,
+    onOpenDesk: (() -> Unit)? = null,
+    onUseDesktopModel: (() -> Unit)? = null
 ) {
     val allModels = ModelBank.generativeModels
     val downloadedModels = remember(downloadedModelIds) {
@@ -177,6 +179,50 @@ fun ModelSelectorModal(
                     }
                 }
 
+                // DAEX Desk: the desktop agent as the model, over the Portal.
+                if (onOpenDesk != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(0.5.dp, DaexTheme.colors.tones.faint, RoundedCornerShape(12.dp))
+                            .clickable { onOpenDesk() }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            BasicText(
+                                text = "desk",
+                                style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onBackground)
+                            )
+                            BasicText(
+                                text = "ICARUS on your desktop, over Tailscale",
+                                style = DaexTheme.typography.mono.copy(
+                                    color = DaexTheme.colors.tones.dim,
+                                    fontSize = 10.sp
+                                )
+                            )
+                        }
+                        BasicText(
+                            text = "→",
+                            style = DaexTheme.typography.mono.copy(
+                                color = DaexTheme.colors.tones.soft,
+                                fontSize = 14.sp
+                            )
+                        )
+                    }
+                }
+
+                // The desktop's model, run with this phone's tools, memory and documents.
+                if (onUseDesktopModel != null) {
+                    EngineLinkRow(
+                        title = "desktop model",
+                        subtitle = "the desktop's model with this phone's tools and memory",
+                        onClick = onUseDesktopModel
+                    )
+                }
+
                 // Marketplace Link
                 Box(
                     modifier = Modifier
@@ -199,5 +245,31 @@ fun ModelSelectorModal(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EngineLinkRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(0.5.dp, DaexTheme.colors.tones.faint, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(text = title, style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onBackground))
+            BasicText(
+                text = subtitle,
+                style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.tones.dim, fontSize = 10.sp)
+            )
+        }
+        BasicText(
+            text = "→",
+            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.tones.soft, fontSize = 14.sp)
+        )
     }
 }
