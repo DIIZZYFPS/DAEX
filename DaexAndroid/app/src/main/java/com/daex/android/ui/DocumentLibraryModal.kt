@@ -57,7 +57,7 @@ fun DocumentLibraryModal(
                     .background(DaexTheme.colors.background.copy(alpha = 0.95f))
                     .border(
                         width = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.1f),
+                        color = DaexTheme.colors.onBackground.copy(alpha = 0.1f),
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                      )
                     .clickable(enabled = false, onClick = {})
@@ -67,7 +67,7 @@ fun DocumentLibraryModal(
                         .padding(top = 12.dp)
                         .size(width = 36.dp, height = 4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f))
+                        .background(DaexTheme.colors.onBackground.copy(alpha = 0.2f))
                         .align(Alignment.CenterHorizontally)
                 )
 
@@ -80,7 +80,7 @@ fun DocumentLibraryModal(
                 ) {
                     Column {
                         BasicText(
-                            text = "DOCUMENT LIBRARY",
+                            text = "documents",
                             style = DaexTheme.typography.h2.copy(
                                 color = DaexTheme.colors.primary,
                                 letterSpacing = 2.sp,
@@ -88,9 +88,9 @@ fun DocumentLibraryModal(
                             )
                         )
                         BasicText(
-                            text = "Attach or detach files from the current session",
+                            text = "attach or detach files for this conversation",
                             style = DaexTheme.typography.mono.copy(
-                                color = Color.White.copy(alpha = 0.4f),
+                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                 fontSize = 11.sp
                             )
                         )
@@ -104,9 +104,9 @@ fun DocumentLibraryModal(
                     ) {
                         EmptyState(
                             icon = { color -> EmptyDocumentIcon(color = color, modifier = Modifier.size(40.dp)) },
-                            title = "No documents in library",
-                            subtitle = "Upload a PDF or text file to enable retrieval",
-                            actionLabel = "Upload Document",
+                            title = "no documents yet",
+                            subtitle = "upload a PDF or text file to search it",
+                            actionLabel = "upload a document",
                             onAction = onUploadNew
                         )
                     }
@@ -123,10 +123,10 @@ fun DocumentLibraryModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.02f))
+                                    .background(if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.05f) else DaexTheme.colors.onBackground.copy(alpha = 0.02f))
                                     .border(
                                         width = 0.5.dp,
-                                        color = if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f),
+                                        color = if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.4f) else DaexTheme.colors.onBackground.copy(alpha = 0.08f),
                                         shape = RoundedCornerShape(14.dp)
                                     )
                             ) {
@@ -147,13 +147,13 @@ fun DocumentLibraryModal(
                                                 .size(16.dp)
                                                 .clip(CircleShape)
                                                 .background(if (isAttached) DaexTheme.colors.primary else Color.Transparent)
-                                                .border(1.dp, if (isAttached) DaexTheme.colors.primary else Color.White.copy(alpha = 0.3f), CircleShape),
+                                                .border(1.dp, if (isAttached) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.3f), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (isAttached) {
                                                 BasicText(
                                                     text = "✓",
-                                                    style = DaexTheme.typography.caption.copy(color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                                    style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.onPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                                 )
                                             }
                                         }
@@ -161,7 +161,7 @@ fun DocumentLibraryModal(
                                         BasicText(
                                             text = fileName,
                                             style = DaexTheme.typography.body2.copy(
-                                                color = if (isAttached) Color.White else Color.White.copy(alpha = 0.7f),
+                                                color = if (isAttached) DaexTheme.colors.onBackground else DaexTheme.colors.onBackground.copy(alpha = 0.7f),
                                                 fontWeight = if (isAttached) FontWeight.Bold else FontWeight.Normal
                                             ),
                                             modifier = Modifier.weight(1f)
@@ -180,11 +180,10 @@ fun DocumentLibraryModal(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         BasicText(
-                                            text = "DELETE",
+                                            text = "delete",
                                             style = DaexTheme.typography.mono.copy(
                                                 color = DaexTheme.colors.error,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontSize = 9.sp
                                             )
                                         )
                                     }
@@ -207,12 +206,10 @@ fun DocumentLibraryModal(
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
-                        text = "UPLOAD NEW DOCUMENT +",
+                        text = "upload a document +",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.primary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp
+                            fontSize = 11.sp
                         )
                     )
                 }

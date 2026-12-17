@@ -37,7 +37,12 @@ import com.daex.android.data.ModelManager
 import com.daex.android.ui.viewmodels.ModelStatus
 import com.daex.android.framework.BackendType
 import com.daex.android.framework.DeviceSpecs
+import com.daex.android.domain.PermissionRequest
+import com.daex.android.framework.Message
 import com.daex.android.ui.components.AmbientAura
+import com.daex.android.ui.components.MessageLine
+import com.daex.android.ui.components.SYSTEM_LOG_PREFIX
+import com.daex.android.ui.components.WorkLines
 import com.daex.android.ui.components.DaexButton
 import com.daex.android.ui.components.DaexLogo
 import com.daex.android.ui.components.drawVoiceWaveform
@@ -116,11 +121,10 @@ fun LandingScreen(
 
             if (isReplay) {
                 BasicText(
-                    text = "SKIP",
+                    text = "skip",
                     style = DaexTheme.typography.mono.copy(
-                        color = Color.White.copy(alpha = 0.4f),
-                        fontSize = 11.sp,
-                        letterSpacing = 1.sp
+                        color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
+                        fontSize = 11.sp
                     ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -145,7 +149,7 @@ fun LandingScreen(
                         .padding(horizontal = 4.dp)
                         .size(if (isSelected) 8.dp else 5.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) DaexTheme.colors.primary else Color.White.copy(alpha = 0.2f))
+                        .background(if (isSelected) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.2f))
                 )
             }
         }
@@ -200,11 +204,10 @@ private fun WelcomeSlide(onNext: () -> Unit) {
                 )
             )
             BasicText(
-                text = "DAEDALUS EXECUTION ENGINE",
+                text = "daedalus execution engine",
                 style = DaexTheme.typography.mono.copy(
                     color = DaexTheme.colors.onSurface,
-                    fontSize = 11.sp,
-                    letterSpacing = 3.sp
+                    fontSize = 11.sp
                 ),
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -232,11 +235,10 @@ private fun WelcomeSlide(onNext: () -> Unit) {
             
             Spacer(modifier = Modifier.height(12.dp))
             BasicText(
-                text = "START CONFIGURATION",
+                text = "get started",
                 style = DaexTheme.typography.mono.copy(
                     color = DaexTheme.colors.primary.copy(alpha = 0.6f),
-                    fontSize = 9.sp,
-                    letterSpacing = 1.sp
+                    fontSize = 9.sp
                 )
             )
         }
@@ -288,7 +290,7 @@ private fun PhilosophySlide(onNext: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             BasicText(
-                text = "CORE MISSION",
+                text = "what it is",
                 style = DaexTheme.typography.h2.copy(
                     color = DaexTheme.colors.primary,
                     letterSpacing = 2.sp,
@@ -298,7 +300,7 @@ private fun PhilosophySlide(onNext: () -> Unit) {
             Spacer(modifier = Modifier.height(32.dp))
 
             PhilosophyItem(
-                title = "100% PRIVATE",
+                title = "private",
                 description = "Neural model execution runs entirely inside your device sandbox. No chat logs or inputs are ever leaked to external cloud networks.",
                 modifier = Modifier.graphicsLayer { alpha = card1Alpha }
             )
@@ -306,7 +308,7 @@ private fun PhilosophySlide(onNext: () -> Unit) {
             Spacer(modifier = Modifier.height(20.dp))
 
             PhilosophyItem(
-                title = "OFFLINE CAPABILITY",
+                title = "works offline",
                 description = "DAEX functions with zero network connectivity. Perfect for high-privacy environments and guaranteed system access anywhere.",
                 modifier = Modifier.graphicsLayer { alpha = card2Alpha }
             )
@@ -314,7 +316,7 @@ private fun PhilosophySlide(onNext: () -> Unit) {
             Spacer(modifier = Modifier.height(20.dp))
 
             PhilosophyItem(
-                title = "HYPER-ACCELERATED",
+                title = "accelerated",
                 description = "Engineered to map local AI model operations directly to your device CPU, GPU, and hardware Neural Processing Units (NPUs).",
                 modifier = Modifier.graphicsLayer { alpha = card3Alpha }
             )
@@ -325,7 +327,7 @@ private fun PhilosophySlide(onNext: () -> Unit) {
             modifier = Modifier.fillMaxWidth()
         ) {
             BasicText(
-                text = "INITIALIZE DIAGNOSTICS →",
+                text = "check this device →",
                 style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onPrimary)
             )
         }
@@ -338,8 +340,8 @@ private fun PhilosophyItem(title: String, description: String, modifier: Modifie
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.02f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+            .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
+            .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
             .padding(16.dp)
     ) {
         Column {
@@ -347,9 +349,7 @@ private fun PhilosophyItem(title: String, description: String, modifier: Modifie
                 text = title,
                 style = DaexTheme.typography.mono.copy(
                     color = DaexTheme.colors.primary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 1.sp
+                    fontSize = 12.sp
                 )
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -396,14 +396,14 @@ private fun DiagnosticsSlide(
         scanComplete = false
         
         val lines = listOf(
-            "Connecting hardware abstraction layer...",
+            "checking hardware...",
             "Checking Host Manufacturer: ${specs.manufacturer}",
             "Detected Model: ${specs.model}",
             "Scanning CPU Architecture & Board Platform: ${specs.board}",
             "Reading RAM footprint... ${formatBytes(specs.totalRAM)} detected.",
-            "Checking GPU rendering pipeline (Vulkan Level 12)... ${if (specs.hasVulkan) "SUPPORTED" else "UNSUPPORTED"}",
+            "Checking GPU rendering pipeline (Vulkan Level 12)... ${if (specs.hasVulkan) "supported" else "unsupported"}",
             "Scanning Qualcomm/Tensor NPU Hardware... ${if (specs.socModel.isNotEmpty()) specs.socModel else "Generic chip"}",
-            "Calibrating system parameters for local execution...",
+            "checking what this device can run...",
             "SUCCESS: Local engine execution capabilities optimized."
         )
 
@@ -428,7 +428,7 @@ private fun DiagnosticsSlide(
             verticalArrangement = Arrangement.Center
         ) {
             BasicText(
-                text = "HARDWARE DIAGNOSTICS",
+                text = "this device",
                 style = DaexTheme.typography.h2.copy(
                     color = DaexTheme.colors.primary,
                     letterSpacing = 2.sp,
@@ -453,7 +453,7 @@ private fun DiagnosticsSlide(
                         BasicText(
                             text = "> " + consoleLines[index],
                             style = DaexTheme.typography.mono.copy(
-                                color = if (consoleLines[index].startsWith("SUCCESS")) DaexTheme.colors.success else Color.White.copy(alpha = 0.8f),
+                                color = if (consoleLines[index].startsWith("done")) DaexTheme.colors.success else DaexTheme.colors.onBackground.copy(alpha = 0.8f),
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp
                             )
@@ -475,7 +475,7 @@ private fun DiagnosticsSlide(
                         .padding(12.dp)
                 ) {
                     BasicText(
-                        text = "RECOMMENDED ENGINE: $recommendedEngine is optimal for this device configuration.",
+                        text = "recommended: $recommendedEngine suits this device best",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.primary,
                             fontSize = 10.sp,
@@ -493,7 +493,7 @@ private fun DiagnosticsSlide(
             modifier = Modifier.fillMaxWidth()
         ) {
             BasicText(
-                text = if (scanComplete) "SELECT ENGINE →" else "DIAGNOSTICS IN PROGRESS...",
+                text = if (scanComplete) "choose an engine →" else "checking...",
                 style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onPrimary)
             )
         }
@@ -544,7 +544,7 @@ private fun EngineSelectorSlide(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
             BasicText(
-                text = "ENGINE SELECTION",
+                text = "choose an engine",
                 style = DaexTheme.typography.h2.copy(
                     color = DaexTheme.colors.primary,
                     letterSpacing = 2.sp,
@@ -554,7 +554,7 @@ private fun EngineSelectorSlide(
             )
             Spacer(modifier = Modifier.height(4.dp))
             BasicText(
-                text = "Pick and activate compatible model configurations.",
+                text = "pick a model this device can run",
                 style = DaexTheme.typography.mono.copy(
                     color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                     fontSize = 10.sp,
@@ -598,7 +598,7 @@ private fun OnboardingProviderHeader(provider: String) {
             .padding(vertical = 4.dp)
     ) {
         BasicText(
-            text = provider.uppercase(),
+            text = provider,
             style = DaexTheme.typography.h2.copy(
                 color = DaexTheme.colors.primary,
                 fontSize = 12.sp,
@@ -704,11 +704,10 @@ private fun OnboardingFamilyCard(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 BasicText(
-                                    text = "RECOMMENDED",
+                                    text = "recommended",
                                     style = DaexTheme.typography.mono.copy(
                                         color = DaexTheme.colors.primary,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold
+                                        fontSize = 8.sp
                                     )
                                 )
                             }
@@ -746,8 +745,8 @@ private fun OnboardingFamilyCard(
                 // Size Selector
                 if (sizes.size > 1) {
                     BasicText(
-                        text = "SIZE VARIANT:",
-                        style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.3f), fontSize = 8.sp)
+                        text = "size",
+                        style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.3f), fontSize = 8.sp)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -755,7 +754,7 @@ private fun OnboardingFamilyCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (selectedSize == size) DaexTheme.colors.primary.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.04f))
+                                    .background(if (selectedSize == size) DaexTheme.colors.primary.copy(alpha = 0.15f) else DaexTheme.colors.onBackground.copy(alpha = 0.04f))
                                     .border(
                                         width = 1.dp,
                                         color = if (selectedSize == size) DaexTheme.colors.primary.copy(alpha = 0.5f) else Color.Transparent,
@@ -767,7 +766,7 @@ private fun OnboardingFamilyCard(
                                 BasicText(
                                     text = size,
                                     style = DaexTheme.typography.mono.copy(
-                                        color = if (selectedSize == size) DaexTheme.colors.primary else Color.White.copy(alpha = 0.4f),
+                                        color = if (selectedSize == size) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                         fontSize = 9.sp
                                     )
                                 )
@@ -791,8 +790,8 @@ private fun OnboardingFamilyCard(
                 if (sizeVariants.size > 1) {
                     Spacer(modifier = Modifier.height(12.dp))
                     BasicText(
-                        text = "HARDWARE BUILD TARGET:",
-                        style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.3f), fontSize = 8.sp)
+                        text = "hardware build",
+                        style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.3f), fontSize = 8.sp)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -800,7 +799,7 @@ private fun OnboardingFamilyCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (selectedVariantIndex == idx) DaexTheme.colors.primary.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.04f))
+                                    .background(if (selectedVariantIndex == idx) DaexTheme.colors.primary.copy(alpha = 0.15f) else DaexTheme.colors.onBackground.copy(alpha = 0.04f))
                                     .border(
                                         width = 1.dp,
                                         color = if (selectedVariantIndex == idx) DaexTheme.colors.primary.copy(alpha = 0.5f) else Color.Transparent,
@@ -812,7 +811,7 @@ private fun OnboardingFamilyCard(
                                 BasicText(
                                     text = variant.variantName,
                                     style = DaexTheme.typography.mono.copy(
-                                        color = if (selectedVariantIndex == idx) DaexTheme.colors.primary else Color.White.copy(alpha = 0.4f),
+                                        color = if (selectedVariantIndex == idx) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                         fontSize = 8.sp
                                     )
                                 )
@@ -825,14 +824,13 @@ private fun OnboardingFamilyCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     BasicText(
                         text = if (!hasEnoughRAM) {
-                            "INCOMPATIBLE WITH HARDWARE"
+                            "not compatible with this device"
                         } else {
-                            "NOT ENOUGH FREE STORAGE — FREE UP ${formatBytes(storageShortfall).uppercase()}"
+                            "not enough free storage, free up ${formatBytes(storageShortfall)}"
                         },
                         style = DaexTheme.typography.mono.copy(
                             color = Color.Red.copy(alpha = 0.6f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 9.sp
                         )
                     )
                 }
@@ -872,10 +870,9 @@ private fun OnboardingFamilyCard(
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         BasicText(
-                            text = if (isDownloaded) "ACTIVATE" else "DOWNLOAD",
+                            text = if (isDownloaded) "load" else "download",
                             style = DaexTheme.typography.mono.copy(
                                 color = if (canProceed) DaexTheme.colors.onPrimary else DaexTheme.colors.onSurface.copy(alpha = 0.2f),
-                                fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp
                             )
                         )
@@ -891,13 +888,13 @@ private fun OnboardingMarketTag(label: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
-            .background(Color.White.copy(alpha = 0.04f))
+            .background(DaexTheme.colors.onBackground.copy(alpha = 0.04f))
             .padding(horizontal = 6.dp, vertical = 3.dp)
     ) {
         BasicText(
             text = label,
             style = DaexTheme.typography.mono.copy(
-                color = Color.White.copy(alpha = 0.4f),
+                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                 fontSize = 9.sp
             )
         )
@@ -918,11 +915,11 @@ private fun TutorialSlide(
     var tutorialPageIndex by remember { mutableStateOf(0) }
     
     val tutorialCards = listOf(
-        Pair("CHAIN OF THOUGHT REASONING", "DAEX displays real-time execution thoughts. Watch the reasoning channel process concepts live before the final response is composed."),
-        Pair("LOCAL RAG KNOWLEDGE BASES", "Vectorize local PDF or text files entirely offline. An on-device embedding engine indexes your documents so answers can be grounded in your own content."),
-        Pair("SECURE SYSTEM CALLS", "Icarus can trigger sandboxed device actions — with your approval. Its toolkit is modular and grows over time."),
-        Pair("LIVE VOICE MODE", "Speak naturally and Icarus answers out loud with a fully on-device voice — hands-free conversation with automatic turn detection."),
-        Pair("TOTAL RECALL", "Every conversation is saved on-device and searchable. Icarus maintains a curated core memory of what matters to you — and can recall past sessions when relevant.")
+        Pair("reasoning", "DAEX displays real-time execution thoughts. Watch the reasoning channel process concepts live before the final response is composed."),
+        Pair("your documents", "Vectorize local PDF or text files entirely offline. An on-device embedding engine indexes your documents so answers can be grounded in your own content."),
+        Pair("device tools", "Icarus can trigger sandboxed device actions — with your approval. Its toolkit is modular and grows over time."),
+        Pair("live voice", "Speak naturally and Icarus answers out loud with a fully on-device voice — hands-free conversation with automatic turn detection."),
+        Pair("memory across conversations", "Every conversation is saved on-device and searchable. Icarus maintains a curated core memory of what matters to you — and can recall past sessions when relevant.")
     )
 
     LaunchedEffect(Unit) {
@@ -945,7 +942,7 @@ private fun TutorialSlide(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             BasicText(
-                text = "ENGINE INITIALIZATION",
+                text = "loading the engine",
                 style = DaexTheme.typography.h2.copy(
                     color = DaexTheme.colors.primary,
                     letterSpacing = 2.sp,
@@ -959,8 +956,8 @@ private fun TutorialSlide(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.02f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
+                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
                     .padding(20.dp)
             ) {
                 Column {
@@ -969,12 +966,12 @@ private fun TutorialSlide(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         BasicText(
-                            text = if (modelStatus == ModelStatus.DOWNLOADING) "DOWNLOADING LIBS..." else "INITIALIZING SYSTEMS...",
-                            style = DaexTheme.typography.mono.copy(color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            text = if (modelStatus == ModelStatus.DOWNLOADING) "downloading..." else "starting...",
+                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground, fontSize = 12.sp)
                         )
                         BasicText(
                             text = "$downloadProgress%",
-                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp)
                         )
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -983,7 +980,7 @@ private fun TutorialSlide(
                             .fillMaxWidth()
                             .height(4.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .background(DaexTheme.colors.onBackground.copy(alpha = 0.08f))
                     ) {
                         Box(
                             modifier = Modifier
@@ -1013,16 +1010,14 @@ private fun TutorialSlide(
                         text = currentTutorial.first,
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.primary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp
+                            fontSize = 11.sp
                         )
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     BasicText(
                         text = currentTutorial.second,
                         style = DaexTheme.typography.body2.copy(
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = DaexTheme.colors.onBackground.copy(alpha = 0.6f),
                             fontSize = 11.sp,
                             lineHeight = 17.sp
                         )
@@ -1043,7 +1038,7 @@ private fun TutorialSlide(
             modifier = Modifier.fillMaxWidth()
         ) {
             BasicText(
-                text = "CONTINUE TO WORKSPACE",
+                text = "continue",
                 style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onPrimary)
             )
         }
@@ -1058,253 +1053,46 @@ private fun TutorialVisualPreview(pageIndex: Int) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black.copy(alpha = 0.4f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
+            .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
             .padding(12.dp)
     ) {
         when (pageIndex) {
             0 -> {
-                // Mock Chat Thinking UI replicating MessageLine's exact block layout
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Thinking header & box (Expanded)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(DaexTheme.colors.onSurface.copy(alpha = 0.05f))
-                            .border(1.dp, DaexTheme.colors.onSurface.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(DaexTheme.colors.primary)
-                                    )
-                                    BasicText(
-                                        text = "THOUGHT PROCESS",
-                                        style = DaexTheme.typography.mono.copy(
-                                            color = DaexTheme.colors.primary.copy(alpha = 0.8f),
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 1.sp
-                                        )
-                                    )
-                                }
-                                BasicText(
-                                    text = "▲",
-                                    style = DaexTheme.typography.mono.copy(
-                                        color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                                        fontSize = 10.sp
-                                    )
-                                )
-                            }
-                            
-                            Spacer(modifier = Modifier.height(8.dp))
-                            BasicText(
-                                text = "Formulating local security policy response...\nChecking privacy sandbox compliance...",
-                                style = DaexTheme.typography.body1.copy(
-                                    color = DaexTheme.colors.onSurface.copy(alpha = 0.7f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
-                                )
-                            )
-                        }
-                    }
-                    
-                    // Final Response
-                    Column {
-                        BasicText(
-                            text = "ICARUS",
-                            style = DaexTheme.typography.mono.copy(
-                                color = DaexTheme.colors.primary.copy(alpha = 0.6f),
-                                fontSize = 11.sp
-                            )
+                // The real conversation components, so the tour shows exactly what chat looks like.
+                Column {
+                    MessageLine(message = Message("tour_u0", "user", "does my data leave this phone?"))
+                    MessageLine(
+                        message = Message(
+                            "tour_m0", "model", "No. Everything runs and stays on this device.",
+                            thoughtContent = "Check where inference and storage happen."
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        BasicText(
-                            text = "Your private information never leaves this device sandbox.",
-                            style = DaexTheme.typography.body2.copy(
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp
-                            )
-                        )
-                    }
+                    )
                 }
             }
             1 -> {
-                // Mock Document Indexing UI
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(DaexTheme.colors.primary.copy(alpha = 0.05f))
-                            .border(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column {
-                                BasicText(
-                                    text = "privacy_policy.pdf",
-                                    style = DaexTheme.typography.mono.copy(
-                                        color = Color.White,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                                BasicText(
-                                    text = "42.5 KB • PDF Document",
-                                    style = DaexTheme.typography.mono.copy(
-                                        color = Color.White.copy(alpha = 0.4f),
-                                        fontSize = 8.sp
-                                    )
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(DaexTheme.colors.success.copy(alpha = 0.15f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            BasicText(
-                                text = "INDEXED",
-                                style = DaexTheme.typography.mono.copy(
-                                    color = DaexTheme.colors.success,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
-
-                    // Vector DB Info
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BasicText(
-                            text = "Vector Index:",
-                            style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp)
+                Column {
+                    MessageLine(message = Message("tour_u1", "user", "what does the policy say about retention?"))
+                    WorkLines(
+                        listOf(
+                            Message("tour_l1", "system", "$SYSTEM_LOG_PREFIX indexed privacy_policy.pdf, local and offline"),
+                            Message("tour_l2", "system", "$SYSTEM_LOG_PREFIX found 3 matching passages")
                         )
-                        BasicText(
-                            text = "LOCAL // OFFLINE",
-                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        )
-                    }
+                    )
                 }
             }
             2 -> {
-                // Mock System Call Tool Approval UI - mirrors the live permission card
-                // in MessageLine.kt (outer primary-bordered container wrapping the
-                // request card and DENY/APPROVE row).
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.02f))
-                        .border(1.dp, DaexTheme.colors.primary.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White.copy(alpha = 0.02f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-                            .padding(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(DaexTheme.colors.warning)
-                                )
-                                BasicText(
-                                    text = "TOOL CALL REQUEST",
-                                    style = DaexTheme.typography.mono.copy(
-                                        color = DaexTheme.colors.warning,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                            }
-                            BasicText(
-                                text = "com.daex.system.disk_specs",
-                                style = DaexTheme.typography.mono.copy(
-                                    color = Color.White.copy(alpha = 0.4f),
-                                    fontSize = 8.sp
-                                )
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        BasicText(
-                            text = "The local engine wants to read disk storage specs to compute memory buffers.",
-                            style = DaexTheme.typography.body2.copy(
-                                color = Color.White.copy(alpha = 0.6f),
-                                fontSize = 9.sp,
-                                lineHeight = 13.sp
-                            )
-                        )
-                    }
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.04f))
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BasicText(
-                                text = "DENY",
-                                style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(DaexTheme.colors.primary.copy(alpha = 0.2f))
-                                .border(0.5.dp, DaexTheme.colors.primary, RoundedCornerShape(6.dp))
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            BasicText(
-                                text = "APPROVE",
-                                style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            )
-                        }
-                    }
+                val request = remember {
+                    PermissionRequest(
+                        toolName = "storage",
+                        description = "Read storage details to size the memory buffers.",
+                        callback = kotlinx.coroutines.CompletableDeferred()
+                    )
                 }
+                MessageLine(
+                    message = Message("tour_m2", "model", "I can check that for you."),
+                    isLastModel = true,
+                    activePermission = request
+                )
             }
             3 -> {
                 // Mock Live Voice Mode UI - mirrors the live input bar in voice mode:
@@ -1325,8 +1113,7 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(DaexTheme.colors.success.copy(alpha = 0.05f))
-                            .border(0.5.dp, DaexTheme.colors.success.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .border(0.5.dp, DaexTheme.colors.tones.faint, RoundedCornerShape(8.dp))
                             .padding(8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -1336,20 +1123,19 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(DaexTheme.colors.success)
+                                    .background(DaexTheme.colors.icarus)
                             )
                             BasicText(
-                                text = "LIVE SESSION",
+                                text = "live session",
                                 style = DaexTheme.typography.mono.copy(
-                                    color = DaexTheme.colors.success,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
+                                    color = DaexTheme.colors.tones.soft,
+                                    fontSize = 11.sp
                                 )
                             )
                         }
                         BasicText(
-                            text = "ON-DEVICE VOICE",
-                            style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f), fontSize = 8.sp)
+                            text = "on-device voice",
+                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.4f), fontSize = 8.sp)
                         )
                     }
 
@@ -1372,9 +1158,9 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                             )
                         }
                         BasicText(
-                            text = "Listening to speech...",
+                            text = "listening",
                             style = DaexTheme.typography.body2.copy(
-                                color = Color.White.copy(alpha = 0.4f),
+                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                 fontSize = 10.sp
                             ),
                             modifier = Modifier
@@ -1399,18 +1185,17 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                         BasicText(
                             text = "that recipe from last week",
                             style = DaexTheme.typography.body2.copy(
-                                color = Color.White.copy(alpha = 0.7f),
+                                color = DaexTheme.colors.onBackground.copy(alpha = 0.7f),
                                 fontSize = 10.sp
                             )
                         )
                     }
 
                     BasicText(
-                        text = "SEARCH RESULTS",
+                        text = "search results",
                         style = DaexTheme.typography.mono.copy(
-                            color = Color.White.copy(alpha = 0.3f),
-                            fontSize = 8.sp,
-                            letterSpacing = 2.sp
+                            color = DaexTheme.colors.tones.dim,
+                            fontSize = 10.sp
                         )
                     )
 
@@ -1424,12 +1209,12 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                         BasicText(
                             text = "Weeknight pasta ideas",
                             style = DaexTheme.typography.body1.copy(
-                                color = DaexTheme.colors.primary,
+                                color = DaexTheme.colors.tones.white,
                                 fontSize = 11.sp
                             )
                         )
                         BasicText(
-                            text = "SAVED SESSION",
+                            text = "saved conversation",
                             style = DaexTheme.typography.mono.copy(
                                 color = DaexTheme.colors.onSurface.copy(alpha = 0.2f),
                                 fontSize = 7.sp
@@ -1440,7 +1225,7 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                     BasicText(
                         text = "Icarus can also recall past sessions on its own when relevant.",
                         style = DaexTheme.typography.body2.copy(
-                            color = Color.White.copy(alpha = 0.5f),
+                            color = DaexTheme.colors.onBackground.copy(alpha = 0.5f),
                             fontSize = 9.sp,
                             lineHeight = 13.sp
                         )
@@ -1506,7 +1291,7 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             BasicText(
-                text = "MEET ICARUS",
+                text = "meet ICARUS",
                 style = DaexTheme.typography.h2.copy(
                     color = DaexTheme.colors.primary,
                     letterSpacing = 2.sp,
@@ -1515,7 +1300,7 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             BasicText(
-                text = "On-device cognitive execution agent.",
+                text = "the assistant that runs on your phone",
                 style = DaexTheme.typography.mono.copy(
                     color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                     fontSize = 10.sp,
@@ -1530,8 +1315,8 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.02f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
+                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                     .padding(12.dp)
             ) {
                 Column {
@@ -1548,16 +1333,15 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
                                     .background(DaexTheme.colors.warning)
                             )
                             BasicText(
-                                text = "SANDBOX TOOLS",
+                                text = "tools",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.warning,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 9.sp
                                 )
                             )
                         }
                         BasicText(
-                            text = "ACTIVE",
+                            text = "active",
                             style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 8.sp)
                         )
                     }
@@ -1580,8 +1364,8 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.02f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
+                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                     .padding(12.dp)
             ) {
                 Column {
@@ -1598,16 +1382,15 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
                                     .background(DaexTheme.colors.primary)
                             )
                             BasicText(
-                                text = "CORE MEMORY BANK",
+                                text = "memory",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.primary,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 9.sp
                                 )
                             )
                         }
                         BasicText(
-                            text = "PERSISTENT",
+                            text = "persistent",
                             style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 8.sp)
                         )
                     }
@@ -1630,8 +1413,8 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.02f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
+                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                     .padding(12.dp)
             ) {
                 Column {
@@ -1648,16 +1431,15 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
                                     .background(DaexTheme.colors.success)
                             )
                             BasicText(
-                                text = "OFFLINE DOCUMENT RAG",
+                                text = "offline documents",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.success,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 9.sp
                                 )
                             )
                         }
                         BasicText(
-                            text = "SECURE",
+                            text = "private",
                             style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 8.sp)
                         )
                     }
@@ -1679,7 +1461,7 @@ private fun IcarusShowcaseSlide(onNext: () -> Unit) {
             modifier = Modifier.fillMaxWidth()
         ) {
             BasicText(
-                text = "CONTINUE TO CONFIGURATION →",
+                text = "continue →",
                 style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onPrimary)
             )
         }

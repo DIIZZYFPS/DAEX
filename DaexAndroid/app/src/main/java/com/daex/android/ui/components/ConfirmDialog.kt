@@ -33,7 +33,7 @@ fun ConfirmDialog(
     visible: Boolean,
     title: String,
     message: String,
-    confirmLabel: String = "CONFIRM",
+    confirmLabel: String = "confirm",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -88,7 +88,7 @@ fun ConfirmDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicText(
-                            text = "CANCEL",
+                            text = "cancel",
                             style = DaexTheme.typography.body2.copy(
                                 color = DaexTheme.colors.onSurface.copy(alpha = 0.6f)
                             ),

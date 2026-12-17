@@ -1,7 +1,5 @@
 package com.daex.android.ui.viewmodels
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daex.android.data.DaexPreferences
@@ -11,6 +9,7 @@ import com.daex.android.data.ModelDownloadState
 import com.daex.android.data.ModelManager
 import com.daex.android.domain.Model
 import com.daex.android.framework.BackendType
+import com.daex.android.ui.theme.DesignTokens
 import com.daex.android.framework.DaexService
 import com.daex.android.framework.DeviceService
 import com.daex.android.framework.DeviceSpecs
@@ -91,8 +90,9 @@ class SettingsViewModel(
     val currentModel: StateFlow<Model?> = _currentModel.asStateFlow()
 
     // Theme Settings
-    private val _primaryColor = MutableStateFlow(Color(0xFF00FFFF)) // Default Cyan
-    val primaryColor: StateFlow<Color> = _primaryColor.asStateFlow()
+    // A scheme name from DesignTokens (tokens.json, shared with the TUI).
+    private val _colorScheme = MutableStateFlow(DesignTokens.DEFAULT_SCHEME)
+    val colorScheme: StateFlow<String> = _colorScheme.asStateFlow()
 
     private val _isDarkMode = MutableStateFlow(true)
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
@@ -137,8 +137,8 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            preferences?.primaryColorFlow?.collectLatest { colorInt ->
-                _primaryColor.value = Color(colorInt)
+            preferences?.colorSchemeFlow?.collectLatest { name ->
+                _colorScheme.value = name
             }
         }
 
@@ -300,10 +300,10 @@ class SettingsViewModel(
         }
     }
 
-    fun setThemeColor(color: Color) {
-        _primaryColor.value = color
+    fun setColorScheme(name: String) {
+        _colorScheme.value = name
         viewModelScope.launch {
-            preferences?.setPrimaryColor(color.toArgb())
+            preferences?.setColorScheme(name)
         }
     }
 
@@ -578,7 +578,7 @@ class SettingsViewModel(
 
                 // Warm up the engine silently with 1 token to pre-allocate activation memory
                 try {
-                    android.util.Log.d("DaexAutoload", "Warming up model...")
+                    android.util.Log.d("DaexAutoload", "warming up the model")
                     daexService.generateSilent("warmup", maxTokens = 1)
                     android.util.Log.d("DaexAutoload", "Warmup complete.")
                 } catch (warmupEx: Exception) {

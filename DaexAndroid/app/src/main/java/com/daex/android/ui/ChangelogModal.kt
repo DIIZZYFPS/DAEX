@@ -69,7 +69,7 @@ fun ChangelogModal(
     if (!visible) return
 
     val context = LocalContext.current
-    var changelogText by remember { mutableStateOf("Loading changelog...") }
+    var changelogText by remember { mutableStateOf("loading changelog...") }
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -118,7 +118,7 @@ fun ChangelogModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicText(
-                            text = if (sinceVersion != null) "WHAT'S NEW" else "CHANGELOG",
+                            text = if (sinceVersion != null) "what's new" else "changelog",
                             style = DaexTheme.typography.h2.copy(
                                 color = DaexTheme.colors.primary,
                                 letterSpacing = 1.5.sp
@@ -147,7 +147,7 @@ fun ChangelogModal(
                                 trimmed.startsWith("# ") -> {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     BasicText(
-                                        text = trimmed.substring(2).uppercase(),
+                                        text = trimmed.substring(2),
                                         style = DaexTheme.typography.h1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontSize = 18.sp
@@ -175,7 +175,7 @@ fun ChangelogModal(
                                 trimmed.startsWith("### ") -> {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     BasicText(
-                                        text = trimmed.substring(4).uppercase(),
+                                        text = trimmed.substring(4),
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.primary.copy(alpha = 0.8f),
                                             fontSize = 12.sp,

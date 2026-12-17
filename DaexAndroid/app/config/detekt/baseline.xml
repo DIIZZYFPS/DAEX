@@ -85,16 +85,17 @@
     <ID>ArgumentListWrapping:DeviceToolSets.kt$ToolRegistry$("sendEmail", "Send Email", "Open the email client with a prefilled message", defaultEnabled = false)</ID>
     <ID>ArgumentListWrapping:DeviceToolSets.kt$ToolRegistry$("skills", "Modular Skills", "Discover and load domain-specific skill instructions", defaultEnabled = true)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(0.5.dp, DaexTheme.colors.error.copy(alpha = 0.3f), RoundedCornerShape(6.dp))</ID>
-    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(1.dp, if (isAttached) DaexTheme.colors.primary else Color.White.copy(alpha = 0.3f), CircleShape)</ID>
+    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(1.dp, if (isAttached) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.3f), CircleShape)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(6.dp)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(alpha = 0.02f)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(alpha = 0.05f)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(alpha = 0.08f)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(alpha = 0.3f)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(alpha = 0.4f)</ID>
-    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 10.sp)</ID>
+    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(alpha = 0.7f)</ID>
+    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(color = DaexTheme.colors.onPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp)</ID>
     <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(if (isAttached) DaexTheme.colors.primary else Color.Transparent)</ID>
-    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.02f))</ID>
+    <ID>ArgumentListWrapping:DocumentLibraryModal.kt$(if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.05f) else DaexTheme.colors.onBackground.copy(alpha = 0.02f))</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.25f), RoundedCornerShape(14.dp))</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(0.5.dp, if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.2f), RoundedCornerShape(16.dp))</ID>
@@ -136,7 +137,7 @@
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = DaexTheme.colors.warning)</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = DaexTheme.colors.warning, fontSize = 12.sp)</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = if (!isModelReady) DaexTheme.colors.primary.copy(alpha = 0.3f) else DaexTheme.colors.onPrimary, modifier = Modifier.size(16.dp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp, letterSpacing = 1.sp)</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp)</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = if (isVoiceSessionActive) DaexTheme.colors.primary else if (micBlocked) DaexTheme.colors.primary.copy(alpha = 0.3f) else DaexTheme.colors.onPrimary, modifier = Modifier.size(18.dp))</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal)</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal)</ID>
@@ -167,17 +168,17 @@
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(stiffness = Spring.StiffnessMediumLow)</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(targetState = inputText.isEmpty(), label = "morph_button")</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "+", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.primary, fontSize = 18.sp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "CPU Backend", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "Downloading model... $downloadProgress%", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "GPU Offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "Loading engine into memory...", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "Model not loaded — tap to initialize", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "NPU Acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "RETRY", modifier = Modifier.clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "Vectorizing file...", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "CPU", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "GPU offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "NPU acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "downloading model, $downloadProgress%", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "engine not loaded, tap to load", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "indexing file", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "loading the engine", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = "retry", modifier = Modifier.clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp))</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = attachedFiles[index], style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.primary))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = errorMessage ?: "Model error", modifier = Modifier.weight(1f), style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.error, fontSize = 12.sp))</ID>
-    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = if (isReasoningEnabled) "REASONING" else "FAST", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp, letterSpacing = 1.sp))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = errorMessage ?: "model error", modifier = Modifier.weight(1f), style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.error, fontSize = 12.sp))</ID>
+    <ID>ArgumentListWrapping:ExecutionScreen.kt$(text = if (isReasoningEnabled) "reasoning" else "fast", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp))</ID>
     <ID>ArgumentListWrapping:ExecutionScreen.kt$(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp))</ID>
     <ID>ArgumentListWrapping:GalleryScreen.kt$(1.dp, DaexTheme.colors.primary.copy(alpha = if (isOtherDownloadInFlight) 0.1f else 0.3f), RoundedCornerShape(10.dp))</ID>
     <ID>ArgumentListWrapping:GalleryScreen.kt$(10.dp)</ID>
@@ -200,57 +201,54 @@
     <ID>ArgumentListWrapping:KokoroTtsService.kt$KokoroTtsService$("KokoroTtsService", "Cannot initialize Kokoro TTS engine: model files are not downloaded yet.")</ID>
     <ID>ArgumentListWrapping:KokoroTtsService.kt$KokoroTtsService$("KokoroTtsService", "Extracting espeak-ng-data from assets to $localDataDir...")</ID>
     <ID>ArgumentListWrapping:KokoroTtsService.kt$KokoroTtsService$(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$("CHAIN OF THOUGHT REASONING", "DAEX displays real-time execution thoughts. Watch the reasoning channel process concepts live before the final response is composed.")</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$("LIVE VOICE MODE", "Speak naturally and Icarus answers out loud with a fully on-device voice — hands-free conversation with automatic turn detection.")</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$("LOCAL RAG KNOWLEDGE BASES", "Vectorize local PDF or text files entirely offline. An on-device embedding engine indexes your documents so answers can be grounded in your own content.")</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$("SECURE SYSTEM CALLS", "Icarus can trigger sandboxed device actions — with your approval. Its toolkit is modular and grows over time.")</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$("SUCCESS")</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$("TOTAL RECALL", "Every conversation is saved on-device and searchable. Icarus maintains a curated core memory of what matters to you — and can recall past sessions when relevant.")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$( "tour_m0", "model", "No. Everything runs and stays on this device.", thoughtContent = "Check where inference and storage happen." )</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("device tools", "Icarus can trigger sandboxed device actions — with your approval. Its toolkit is modular and grows over time.")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("done")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("live voice", "Speak naturally and Icarus answers out loud with a fully on-device voice — hands-free conversation with automatic turn detection.")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("memory across conversations", "Every conversation is saved on-device and searchable. Icarus maintains a curated core memory of what matters to you — and can recall past sessions when relevant.")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("reasoning", "DAEX displays real-time execution thoughts. Watch the reasoning channel process concepts live before the final response is composed.")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("tour_l1", "system", "$SYSTEM_LOG_PREFIX indexed privacy_policy.pdf, local and offline")</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$("your documents", "Vectorize local PDF or text files entirely offline. An on-device embedding engine indexes your documents so answers can be grounded in your own content.")</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.4f), RoundedCornerShape(4.dp))</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(4.dp)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(6.dp)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(8.dp)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.04f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.05f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.15f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.2f)</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.3f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.4f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.5f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(alpha = 0.8f)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(android.Manifest.permission.POST_NOTIFICATIONS)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(color = Color.White.copy(alpha = 0.4f), fontSize = 8.sp)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp, fontWeight = FontWeight.Bold)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(color = DaexTheme.colors.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold)</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(color = DaexTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(color = DaexTheme.colors.onBackground, fontSize = 12.sp)</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(color = DaexTheme.colors.onBackground.copy(alpha = 0.3f), fontSize = 8.sp)</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(color = DaexTheme.colors.onBackground.copy(alpha = 0.4f), fontSize = 8.sp)</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(if (canProceed) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.05f))</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(if (selectedSize == size) DaexTheme.colors.primary.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.04f))</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(if (selectedVariantIndex == idx) DaexTheme.colors.primary.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.04f))</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(if (isSelected) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.2f))</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(if (selectedSize == size) DaexTheme.colors.primary.copy(alpha = 0.15f) else DaexTheme.colors.onBackground.copy(alpha = 0.04f))</ID>
+    <ID>ArgumentListWrapping:LandingScreen.kt$(if (selectedVariantIndex == idx) DaexTheme.colors.primary.copy(alpha = 0.15f) else DaexTheme.colors.onBackground.copy(alpha = 0.04f))</ID>
     <ID>ArgumentListWrapping:LandingScreen.kt$(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp))</ID>
-    <ID>ArgumentListWrapping:LandingScreen.kt$(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp))</ID>
     <ID>ArgumentListWrapping:MemoryEditorModal.kt$(androidx.compose.ui.platform.LocalDensity.current)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(0.5.dp)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(0xFFA855F7)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(DaexTheme.colors.onSurface.copy(alpha = 0.06f))</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(alpha = 0.06f)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(alpha = 0.25f)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(alpha = 0.35f)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(alpha = 0.4f)</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(DaexTheme.colors.onSurface.copy(alpha = 0.06f)))</ID>
-    <ID>ArgumentListWrapping:MessageLine.kt$(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 0.dp)</ID>
     <ID>ArgumentListWrapping:ModelDownloadService.kt$ModelDownloadService$(requestId, DownloadPhase.ERROR, error = "A TTS download is already in progress.")</ID>
     <ID>ArgumentListWrapping:ModelDownloadService.kt$ModelDownloadService$(requestId, ModelBank.embeddingModel.id, DownloadPhase.ERROR, error = "An embedding model download is already in progress.")</ID>
     <ID>ArgumentListWrapping:ModelDownloadService.kt$ModelDownloadService$(requestId, model.id, DownloadPhase.ERROR, error = "A model download is already in progress.")</ID>
     <ID>ArgumentListWrapping:ModelManager.kt$ModelManager$("Device does not meet the required ${formatBytes(model.requiredRAM)} of RAM for this model.")</ID>
     <ID>ArgumentListWrapping:ModelManager.kt$ModelManager$(model.requiredRAM)</ID>
-    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(color = Color.White, fontWeight = FontWeight.Bold)</ID>
+    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.1f), RoundedCornerShape(16.dp))</ID>
+    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(16.dp)</ID>
+    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(alpha = 0.1f)</ID>
+    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(alpha = 0.4f)</ID>
+    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(color = DaexTheme.colors.onBackground, fontWeight = FontWeight.Bold)</ID>
+    <ID>ArgumentListWrapping:ModelSelectorModal.kt$(color = DaexTheme.colors.onBackground.copy(alpha = 0.4f))</ID>
     <ID>ArgumentListWrapping:RecallMemoryTool.kt$RecallMemoryTool$(description = "Search the user's past conversations (beyond what's in the current chat) for relevant context. Use this when the user references something discussed before that isn't in the visible history.")</ID>
     <ID>ArgumentListWrapping:RecallMemoryTool.kt$RecallMemoryTool$(description = "What to search for, e.g. the topic or question to recall past context about")</ID>
     <ID>ArgumentListWrapping:SavedPromptLibraryModal.kt$(0.5.dp, DaexTheme.colors.error.copy(alpha = 0.3f), RoundedCornerShape(6.dp))</ID>
+    <ID>ArgumentListWrapping:SavedPromptLibraryModal.kt$(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(14.dp))</ID>
+    <ID>ArgumentListWrapping:SavedPromptLibraryModal.kt$(14.dp)</ID>
     <ID>ArgumentListWrapping:SavedPromptLibraryModal.kt$(6.dp)</ID>
+    <ID>ArgumentListWrapping:SavedPromptLibraryModal.kt$(alpha = 0.08f)</ID>
     <ID>ArgumentListWrapping:SavedPromptLibraryModal.kt$(alpha = 0.3f)</ID>
-    <ID>ArgumentListWrapping:SettingsScreen.kt$( Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red )</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$("Female")</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(0.5.dp)</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(0.5.dp, DaexTheme.colors.onSurface.copy(alpha = 0.15f), RoundedCornerShape(8.dp))</ID>
@@ -265,18 +263,14 @@
     <ID>ArgumentListWrapping:SettingsScreen.kt$(alpha = 0.3f)</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(alpha = 0.5f)</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(alpha = if (enabled) 0.9f else 0.4f)</ID>
-    <ID>ArgumentListWrapping:SettingsScreen.kt$(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(color = DaexTheme.colors.onBackground)</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(color = DaexTheme.colors.onSurface.copy(alpha = 0.3f))</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(color = DaexTheme.colors.onSurface.copy(alpha = 0.5f), fontSize = 11.sp)</ID>
-    <ID>ArgumentListWrapping:SettingsScreen.kt$(color = DaexTheme.colors.primary, fontWeight = FontWeight.Bold)</ID>
+    <ID>ArgumentListWrapping:SettingsScreen.kt$(color = DaexTheme.colors.primary)</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(context, force = true, type = com.daex.android.ui.viewmodels.HapticType.TICK)</ID>
-    <ID>ArgumentListWrapping:SettingsScreen.kt$(floatArrayOf(hue, saturation, brightness))</ID>
-    <ID>ArgumentListWrapping:SettingsScreen.kt$(hue, saturation, brightness)</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(java.util.Locale.US, "%.1f", specs.freeStorage / (1024.0 * 1024.0 * 1024.0))</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(java.util.Locale.US, "%.1f", specs.totalRAM / (1024.0 * 1024.0 * 1024.0))</ID>
     <ID>ArgumentListWrapping:SettingsScreen.kt$(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(DaexTheme.colors.onSurface.copy(alpha = 0.08f)))</ID>
-    <ID>ArgumentListWrapping:SettingsScreen.kt$(primaryColor, isDark)</ID>
     <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$("DaexAutoload", "Model loaded successfully. Saving configuration to preferences: id=${model.id}, backend=${actualBackend.name}")</ID>
     <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(0, 200, 0, 100)</ID>
     <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(0, 30, 80, 40)</ID>
@@ -285,8 +279,8 @@
     <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(android.content.Context.VIBRATOR_SERVICE)</ID>
     <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(longArrayOf(0, 30, 80, 40), intArrayOf(0, 200, 0, 100), -1)</ID>
     <ID>ArgumentListWrapping:SettingsViewModel.kt$SettingsViewModel$(modelPath, targetBackend, _isSpeculativeDecodingEnabled.value)</ID>
-    <ID>ArgumentListWrapping:Sidebar.kt$("Delete Session", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))</ID>
     <ID>ArgumentListWrapping:Sidebar.kt$("Pin (Coming Soon)", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onSurface.copy(alpha=0.5f)))</ID>
+    <ID>ArgumentListWrapping:Sidebar.kt$("delete conversation", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))</ID>
     <ID>ArgumentListWrapping:Sidebar.kt$(alpha = 0.05f)</ID>
     <ID>ArgumentListWrapping:Sidebar.kt$(alpha = 0.7f)</ID>
     <ID>ArgumentListWrapping:Sidebar.kt$(alpha=0.5f)</ID>
@@ -329,7 +323,7 @@
     <ID>FinalNewline:ExecutionScreen.kt$com.daex.android.ui.ExecutionScreen.kt</ID>
     <ID>FinalNewline:KokoroTtsService.kt$com.daex.android.framework.KokoroTtsService.kt</ID>
     <ID>FunctionNaming:ChangelogModal.kt$@Composable fun ChangelogModal( visible: Boolean, onClose: () -&gt; Unit, sinceVersion: String? = null )</ID>
-    <ID>FunctionNaming:ConfirmDialog.kt$@Composable fun ConfirmDialog( visible: Boolean, title: String, message: String, confirmLabel: String = "CONFIRM", onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
+    <ID>FunctionNaming:ConfirmDialog.kt$@Composable fun ConfirmDialog( visible: Boolean, title: String, message: String, confirmLabel: String = "confirm", onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>FunctionNaming:CrashReportModal.kt$@Composable fun CrashReportModal( crashFile: File, onDismiss: () -&gt; Unit )</ID>
     <ID>FunctionNaming:DaexAnimations.kt$@Composable fun AmbientAura( intensity: Float, modifier: Modifier = Modifier, color: Color = DaexTheme.colors.primary, tiltEnabled: Boolean = true )</ID>
     <ID>FunctionNaming:DaexAnimations.kt$@Composable fun DaexLoader( size: Dp = 40.dp )</ID>
@@ -339,16 +333,16 @@
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun DaexMicIcon( color: Color, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun DaexSendIcon( color: Color, modifier: Modifier = Modifier )</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun DaexStopIcon( color: Color, modifier: Modifier = Modifier )</ID>
-    <ID>FunctionNaming:DaexComponents.kt$@Composable fun DaexSwitch( checked: Boolean, onCheckedChange: ((Boolean) -&gt; Unit)?, modifier: Modifier = Modifier, checkedColor: Color = DaexTheme.colors.primary, uncheckedColor: Color = Color(0xFFFFFFFF) )</ID>
+    <ID>FunctionNaming:DaexComponents.kt$@Composable fun DaexSwitch( checked: Boolean, onCheckedChange: ((Boolean) -&gt; Unit)?, modifier: Modifier = Modifier, checkedColor: Color = DaexTheme.colors.primary, uncheckedColor: Color = Color.Unspecified )</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun DaexTextField( value: String, onValueChange: (String) -&gt; Unit, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, textStyle: TextStyle = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onBackground), backgroundColor: Color = DaexTheme.colors.surface, minLines: Int = 1, maxLines: Int = Int.MAX_VALUE )</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun EmptyChatIcon(color: Color, modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun EmptyDocumentIcon(color: Color, modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun EmptyGalleryIcon(color: Color, modifier: Modifier = Modifier)</ID>
     <ID>FunctionNaming:DaexComponents.kt$@Composable fun EmptyState( icon: @Composable (Color) -&gt; Unit, title: String, modifier: Modifier = Modifier, subtitle: String? = null, actionLabel: String? = null, onAction: (() -&gt; Unit)? = null )</ID>
-    <ID>FunctionNaming:DaexTheme.kt$@Composable fun DaexAppTheme( primaryColor: Color = Color(0xFF00FFFF), isDark: Boolean = true, content: @Composable () -&gt; Unit )</ID>
+    <ID>FunctionNaming:DaexTheme.kt$@Composable fun DaexAppTheme( schemeName: String = DesignTokens.DEFAULT_SCHEME, isDark: Boolean = true, content: @Composable () -&gt; Unit )</ID>
     <ID>FunctionNaming:DocumentLibraryModal.kt$@Composable fun DocumentLibraryModal( visible: Boolean, onClose: () -&gt; Unit, uploadedFiles: List&lt;String&gt;, attachedFiles: List&lt;String&gt;, onToggleAttachment: (String) -&gt; Unit, onDeleteFromLibrary: (String) -&gt; Unit, onUploadNew: () -&gt; Unit )</ID>
     <ID>FunctionNaming:ExecutionScreen.kt$@Composable fun ExecutionScreen( chatViewModel: ChatViewModel, audioSessionViewModel: AudioSessionViewModel, ttsViewModel: TtsViewModel, settingsViewModel: SettingsViewModel, modelManager: ModelManager, onBack: () -&gt; Unit, onOpenGallery: () -&gt; Unit, onOpenSettings: () -&gt; Unit )</ID>
-    <ID>FunctionNaming:ExecutionScreen.kt$@OptIn(ExperimentalAnimationApi::class) @Composable fun TelemetryTicker(systemState: String, textColor: Color)</ID>
+    <ID>FunctionNaming:ExecutionScreen.kt$@OptIn(ExperimentalAnimationApi::class) @Composable fun TelemetryTicker(systemState: String)</ID>
     <ID>FunctionNaming:GalleryScreen.kt$@Composable fun GalleryScreen( settingsViewModel: SettingsViewModel, modelManager: ModelManager, onBack: () -&gt; Unit )</ID>
     <ID>FunctionNaming:GalleryScreen.kt$@Composable private fun FamilyModelCard( variants: List&lt;Model&gt;, settingsViewModel: SettingsViewModel, modelManager: ModelManager, currentModel: Model? )</ID>
     <ID>FunctionNaming:GalleryScreen.kt$@Composable private fun FilterChip( label: String, selected: Boolean, onClick: () -&gt; Unit )</ID>
@@ -371,6 +365,11 @@
     <ID>FunctionNaming:LandingScreen.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun LandingScreen( onContinue: () -&gt; Unit, onboardingViewModel: OnboardingViewModel, settingsViewModel: SettingsViewModel, modelManager: ModelManager, isReplay: Boolean = false )</ID>
     <ID>FunctionNaming:MemoryEditorModal.kt$@Composable fun MemoryEditorModal( visible: Boolean, onClose: () -&gt; Unit, initialContent: String, onSave: (String) -&gt; Unit )</ID>
     <ID>FunctionNaming:MessageLine.kt$@Composable fun MessageLine( message: Message, isLastModel: Boolean = false, isGenerating: Boolean = false, tokenSpeed: Double = 0.0, activePermission: PermissionRequest? = null, isSpeaking: Boolean = false, onSpeak: (() -&gt; Unit)? = null, onTogglePin: (() -&gt; Unit)? = null )</ID>
+    <ID>FunctionNaming:MessageLine.kt$@Composable private fun BlinkingCaret()</ID>
+    <ID>FunctionNaming:MessageLine.kt$@Composable private fun MessageAction(text: String, active: Boolean, onClick: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:MessageLine.kt$@Composable private fun PermissionButton(text: String, emphasised: Boolean, modifier: Modifier, onClick: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:MessageLine.kt$@Composable private fun PermissionRequestCard(request: PermissionRequest)</ID>
+    <ID>FunctionNaming:MessageLine.kt$@Composable private fun ThoughtLine(message: Message, isLive: Boolean)</ID>
     <ID>FunctionNaming:ModelSelectorModal.kt$@Composable fun ModelSelectorModal( visible: Boolean, onClose: () -&gt; Unit, onSelect: (Model) -&gt; Unit, onOpenMarketplace: () -&gt; Unit, downloadedModelIds: Set&lt;String&gt;, onDelete: ((Model) -&gt; Unit)? = null )</ID>
     <ID>FunctionNaming:SavedPromptLibraryModal.kt$@Composable fun SavedPromptLibraryModal( visible: Boolean, onClose: () -&gt; Unit, pinnedMessages: List&lt;Message&gt;, onUsePrompt: (Message) -&gt; Unit, onUnpin: (Message) -&gt; Unit )</ID>
     <ID>FunctionNaming:SettingsScreen.kt$@Composable fun SettingsScreen( settingsViewModel: SettingsViewModel, ttsViewModel: TtsViewModel, chatViewModel: ChatViewModel, modelManager: ModelManager, onBack: () -&gt; Unit, onOpenGallery: () -&gt; Unit, onReplayOnboarding: () -&gt; Unit )</ID>
@@ -382,6 +381,9 @@
     <ID>FunctionNaming:Sidebar.kt$@Composable private fun SidebarItem(label: String, icon: String, onClick: () -&gt; Unit)</ID>
     <ID>FunctionNaming:Sidebar.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun Sidebar( visible: Boolean, onClose: () -&gt; Unit, onNewConversation: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onOpenGallery: () -&gt; Unit, onOpenSavedPrompts: () -&gt; Unit = {}, chatViewModel: ChatViewModel )</ID>
     <ID>FunctionNaming:SuggestedPrompts.kt$@Composable fun SuggestedPrompts( prompts: List&lt;String&gt;, onSelectPrompt: (String) -&gt; Unit )</ID>
+    <ID>FunctionNaming:WorkLines.kt$@Composable fun SpeakerRow( label: String?, labelColor: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -&gt; Unit )</ID>
+    <ID>FunctionNaming:WorkLines.kt$@Composable fun WorkLines(messages: List&lt;Message&gt;, modifier: Modifier = Modifier)</ID>
+    <ID>FunctionNaming:WorkLines.kt$@Composable internal fun WorkLineText(text: String, color: Color, modifier: Modifier = Modifier)</ID>
     <ID>ImplicitDefaultLocale:LandingScreen.kt$String.format("%.1f %s", bytes / Math.pow(k, i.toDouble()), sizes[i])</ID>
     <ID>ImplicitDefaultLocale:ModelManager.kt$ModelManager$String.format("%.1f %s", bytes / k.pow(i.toDouble()), sizes[i])</ID>
     <ID>ImportOrdering:AudioRecorder.kt$import android.annotation.SuppressLint import android.media.AudioFormat import android.media.AudioRecord import android.media.MediaRecorder import android.util.Log import java.io.File import java.io.FileOutputStream import java.io.RandomAccessFile import kotlinx.coroutines.CoroutineScope import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.Job import kotlinx.coroutines.launch</ID>
@@ -391,16 +393,15 @@
     <ID>ImportOrdering:DaexService.kt$import android.content.Context import android.util.Log import com.daex.android.data.DaexMemory import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.flow.collect import kotlinx.coroutines.withContext import com.google.ai.edge.litertlm.Engine import com.google.ai.edge.litertlm.EngineConfig import com.google.ai.edge.litertlm.Backend import com.google.ai.edge.litertlm.Conversation import com.google.ai.edge.litertlm.ConversationConfig import com.google.ai.edge.litertlm.Channel import com.google.ai.edge.litertlm.SamplerConfig import com.google.ai.edge.litertlm.tool import com.google.ai.edge.litertlm.Message as LiteRtMessage import com.google.ai.edge.litertlm.Contents as LiteRtContents import com.google.ai.edge.litertlm.Role as LiteRtRole</ID>
     <ID>ImportOrdering:DeviceToolSets.kt$import android.content.Context import android.content.Intent import android.content.IntentFilter import android.content.pm.PackageManager import android.os.BatteryManager import android.os.Build import android.os.StatFs import android.util.Log import com.daex.android.data.DaexSkillManager import com.daex.android.data.DaexSkillManagerImpl import com.google.ai.edge.litertlm.Tool import com.google.ai.edge.litertlm.ToolParam import com.google.ai.edge.litertlm.ToolSet import java.io.File import java.text.SimpleDateFormat import java.util.Date import java.util.Locale import kotlinx.coroutines.runBlocking</ID>
     <ID>ImportOrdering:Entities.kt$import io.objectbox.annotation.Entity import io.objectbox.annotation.Id import io.objectbox.annotation.Unique import io.objectbox.annotation.HnswIndex</ID>
-    <ID>ImportOrdering:ExecutionScreen.kt$import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.LazyRow import androidx.compose.foundation.lazy.itemsIndexed import androidx.compose.foundation.lazy.rememberLazyListState import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.material.CircularProgressIndicator import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.asComposeRenderEffect import androidx.compose.ui.graphics.lerp import androidx.compose.ui.graphics.graphicsLayer import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.platform.LocalDensity import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.compose.animation.animateColorAsState import androidx.compose.animation.core.* import androidx.compose.ui.draw.drawBehind import androidx.compose.ui.geometry.Offset import androidx.compose.ui.graphics.Brush import androidx.compose.ui.graphics.Path import androidx.activity.compose.rememberLauncherForActivityResult import androidx.activity.result.contract.ActivityResultContracts import com.daex.android.ui.viewmodels.AudioSessionViewModel import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.TtsViewModel import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.domain.PermissionRequest import com.daex.android.ui.viewmodels.VoiceState import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.AnimatedContent import androidx.compose.animation.togetherWith import androidx.compose.animation.slideInVertically import androidx.compose.animation.slideOutVertically import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.Crossfade import androidx.compose.animation.ExperimentalAnimationApi import androidx.compose.ui.draw.alpha import com.daex.android.ui.components.* import com.daex.android.framework.BackendType import androidx.compose.ui.input.pointer.pointerInput import androidx.compose.foundation.gestures.detectHorizontalDragGestures import androidx.compose.foundation.interaction.MutableInteractionSource import androidx.compose.material3.Text import androidx.compose.ui.text.font.FontWeight import com.daex.android.ui.theme.DaexTheme import androidx.compose.ui.window.Popup import androidx.compose.ui.unit.IntOffset import android.hardware.Sensor import android.hardware.SensorEvent import android.hardware.SensorEventListener import android.hardware.SensorManager import android.content.Context import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:ExecutionScreen.kt$import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.LazyRow import androidx.compose.foundation.lazy.itemsIndexed import androidx.compose.foundation.lazy.items import androidx.compose.foundation.lazy.rememberLazyListState import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.material.CircularProgressIndicator import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.asComposeRenderEffect import androidx.compose.ui.graphics.lerp import androidx.compose.ui.graphics.graphicsLayer import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.platform.LocalDensity import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.compose.animation.animateColorAsState import androidx.compose.animation.core.* import androidx.compose.ui.draw.drawBehind import androidx.compose.ui.geometry.Offset import androidx.compose.ui.graphics.Brush import androidx.compose.ui.graphics.Path import androidx.activity.compose.rememberLauncherForActivityResult import androidx.activity.result.contract.ActivityResultContracts import com.daex.android.ui.viewmodels.AudioSessionViewModel import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.TtsViewModel import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.domain.PermissionRequest import com.daex.android.ui.viewmodels.VoiceState import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.AnimatedContent import androidx.compose.animation.togetherWith import androidx.compose.animation.slideInVertically import androidx.compose.animation.slideOutVertically import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.Crossfade import androidx.compose.animation.ExperimentalAnimationApi import androidx.compose.ui.draw.alpha import com.daex.android.ui.components.* import com.daex.android.framework.BackendType import com.daex.android.framework.Message import com.daex.android.ui.icarus.ICARUS_DOT_DP import com.daex.android.ui.icarus.IcarusMood import com.daex.android.ui.icarus.rememberIcarusArt import androidx.compose.ui.input.pointer.pointerInput import androidx.compose.foundation.gestures.detectHorizontalDragGestures import androidx.compose.foundation.interaction.MutableInteractionSource import androidx.compose.material3.Text import androidx.compose.ui.text.font.FontWeight import com.daex.android.ui.theme.DaexTheme import androidx.compose.ui.window.Popup import androidx.compose.ui.unit.IntOffset import android.hardware.Sensor import android.hardware.SensorEvent import android.hardware.SensorEventListener import android.hardware.SensorManager import android.content.Context import kotlinx.coroutines.launch</ID>
     <ID>ImportOrdering:GalleryScreen.kt$import androidx.activity.compose.rememberLauncherForActivityResult import androidx.activity.result.contract.ActivityResultContracts import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.animateContentSize import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.items import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.core.content.ContextCompat import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.framework.BackendType import com.daex.android.ui.components.DaexTextField import com.daex.android.ui.components.EmptyGalleryIcon import com.daex.android.ui.components.EmptyState import com.daex.android.ui.theme.DaexTheme</ID>
-    <ID>ImportOrdering:LandingScreen.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.animateContentSize import androidx.compose.animation.core.* import androidx.compose.animation.fadeIn import androidx.compose.animation.slideInVertically import androidx.activity.compose.rememberLauncherForActivityResult import androidx.activity.result.contract.ActivityResultContracts import androidx.compose.foundation.ExperimentalFoundationApi import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.pager.HorizontalPager import androidx.compose.foundation.pager.rememberPagerState import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.graphicsLayer import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextAlign import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.core.content.ContextCompat import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.OnboardingViewModel import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.framework.BackendType import com.daex.android.framework.DeviceSpecs import com.daex.android.ui.components.AmbientAura import com.daex.android.ui.components.DaexButton import com.daex.android.ui.components.DaexLogo import com.daex.android.ui.components.drawVoiceWaveform import com.daex.android.ui.theme.DaexTheme import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.items import kotlinx.coroutines.delay import kotlinx.coroutines.launch</ID>
-    <ID>ImportOrdering:MainActivity.kt$import android.os.Bundle import androidx.activity.ComponentActivity import androidx.activity.compose.setContent import androidx.activity.enableEdgeToEdge import androidx.compose.animation.AnimatedContent import androidx.compose.animation.core.tween import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.slideInVertically import androidx.compose.animation.slideOutVertically import androidx.compose.animation.togetherWith import androidx.compose.runtime.remember import com.daex.android.ui.viewmodels.AudioSessionViewModel import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.viewmodels.OnboardingViewModel import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.TtsViewModel import com.daex.android.data.DaexMemory import com.daex.android.framework.DeviceService import com.daex.android.data.ModelManager import com.daex.android.framework.DaexEmbedder import com.daex.android.data.DaexRagImpl import com.daex.android.ui.theme.DaexAppTheme import com.daex.android.ui.ExecutionScreen import com.daex.android.ui.GalleryScreen import com.daex.android.ui.SettingsScreen import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.setValue import androidx.compose.runtime.collectAsState import androidx.compose.runtime.LaunchedEffect import androidx.compose.foundation.layout.Box import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.foundation.background import androidx.compose.ui.Modifier import androidx.compose.ui.graphics.Color import kotlinx.coroutines.flow.first import com.daex.android.ui.LandingScreen import com.daex.android.ui.CrashReportModal import com.daex.android.ui.ChangelogModal import com.daex.android.ui.compareSemVer import com.daex.android.data.CrashLogWriter import com.daex.android.data.DaexPreferences import kotlinx.coroutines.flow.filterNotNull import java.io.File</ID>
+    <ID>ImportOrdering:LandingScreen.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.animateContentSize import androidx.compose.animation.core.* import androidx.compose.animation.fadeIn import androidx.compose.animation.slideInVertically import androidx.activity.compose.rememberLauncherForActivityResult import androidx.activity.result.contract.ActivityResultContracts import androidx.compose.foundation.ExperimentalFoundationApi import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.pager.HorizontalPager import androidx.compose.foundation.pager.rememberPagerState import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.graphicsLayer import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextAlign import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import androidx.core.content.ContextCompat import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.OnboardingViewModel import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.framework.BackendType import com.daex.android.framework.DeviceSpecs import com.daex.android.domain.PermissionRequest import com.daex.android.framework.Message import com.daex.android.ui.components.AmbientAura import com.daex.android.ui.components.MessageLine import com.daex.android.ui.components.SYSTEM_LOG_PREFIX import com.daex.android.ui.components.WorkLines import com.daex.android.ui.components.DaexButton import com.daex.android.ui.components.DaexLogo import com.daex.android.ui.components.drawVoiceWaveform import com.daex.android.ui.theme.DaexTheme import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.items import kotlinx.coroutines.delay import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:MainActivity.kt$import android.os.Bundle import androidx.activity.ComponentActivity import androidx.activity.compose.setContent import androidx.activity.enableEdgeToEdge import androidx.compose.animation.AnimatedContent import androidx.compose.animation.core.tween import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.slideInVertically import androidx.compose.animation.slideOutVertically import androidx.compose.animation.togetherWith import androidx.compose.runtime.remember import com.daex.android.ui.viewmodels.AudioSessionViewModel import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.viewmodels.OnboardingViewModel import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.TtsViewModel import com.daex.android.data.DaexMemory import com.daex.android.framework.DeviceService import com.daex.android.data.ModelManager import com.daex.android.framework.DaexEmbedder import com.daex.android.data.DaexRagImpl import com.daex.android.ui.theme.DaexAppTheme import com.daex.android.ui.theme.DesignTokens import com.daex.android.ui.ExecutionScreen import com.daex.android.ui.GalleryScreen import com.daex.android.ui.SettingsScreen import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.setValue import androidx.compose.runtime.collectAsState import androidx.compose.runtime.LaunchedEffect import androidx.compose.foundation.layout.Box import androidx.compose.foundation.layout.fillMaxSize import androidx.compose.foundation.background import androidx.compose.ui.Modifier import kotlinx.coroutines.flow.first import com.daex.android.ui.LandingScreen import com.daex.android.ui.CrashReportModal import com.daex.android.ui.ChangelogModal import com.daex.android.ui.compareSemVer import com.daex.android.data.CrashLogWriter import com.daex.android.data.DaexPreferences import kotlinx.coroutines.flow.filterNotNull import java.io.File</ID>
     <ID>ImportOrdering:MainDispatcherRule.kt$import kotlinx.coroutines.ExperimentalCoroutinesApi import kotlinx.coroutines.test.TestDispatcher import kotlinx.coroutines.test.UnconfinedTestDispatcher import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.test.resetMain import kotlinx.coroutines.test.setMain import org.junit.rules.TestWatcher import org.junit.runner.Description</ID>
-    <ID>ImportOrdering:MessageLine.kt$import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.layout.* import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.runtime.Composable import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.animation.AnimatedVisibility import androidx.compose.foundation.clickable import androidx.compose.ui.draw.clip import androidx.compose.ui.draw.scale import androidx.compose.animation.core.* import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.remember import androidx.compose.runtime.setValue import androidx.compose.ui.graphics.Color import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import com.daex.android.framework.Message import com.daex.android.domain.PermissionRequest import com.daex.android.ui.theme.DaexTheme import com.mikepenz.markdown.m3.Markdown</ID>
     <ID>ImportOrdering:ModelManager.kt$import android.content.Context import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.framework.DeviceService import okhttp3.OkHttpClient import okhttp3.Request import java.io.File import java.io.FileOutputStream import java.nio.file.Files import java.nio.file.StandardCopyOption import kotlin.math.pow import kotlinx.coroutines.Dispatchers import kotlinx.coroutines.withContext</ID>
     <ID>ImportOrdering:ModelSelectorModal.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.core.* import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.slideInVertically import androidx.compose.animation.slideOutVertically import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.itemsIndexed import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.theme.DaexTheme</ID>
-    <ID>ImportOrdering:SettingsScreen.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.core.* import androidx.compose.animation.expandVertically import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.shrinkVertically import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.LazyRow import androidx.compose.foundation.lazy.items import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.foundation.text.BasicTextField import androidx.compose.material3.Slider import androidx.compose.material3.SliderDefaults import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Brush import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.SolidColor import androidx.compose.ui.graphics.toArgb import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.TextStyle import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.TtsViewModel import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.ui.viewmodels.HapticType import com.daex.android.framework.ToolRegistry import com.daex.android.ui.components.ConfirmDialog import com.daex.android.ui.components.DaexSwitch import com.daex.android.ui.theme.DaexTheme</ID>
-    <ID>ImportOrdering:SettingsViewModel.kt$import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.toArgb import androidx.lifecycle.ViewModel import androidx.lifecycle.viewModelScope import com.daex.android.data.DaexPreferences import com.daex.android.data.DownloadPhase import com.daex.android.data.GenerativeDownloadStatus import com.daex.android.data.ModelDownloadState import com.daex.android.data.ModelManager import com.daex.android.domain.Model import com.daex.android.framework.BackendType import com.daex.android.framework.DaexService import com.daex.android.framework.DeviceService import com.daex.android.framework.DeviceSpecs import com.daex.android.framework.ModelDownloadService import com.daex.android.framework.ToolRegistry import android.os.VibrationEffect import kotlinx.coroutines.Job import kotlinx.coroutines.coroutineScope import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.StateFlow import kotlinx.coroutines.flow.asStateFlow import kotlinx.coroutines.flow.collectLatest import kotlinx.coroutines.flow.first import kotlinx.coroutines.flow.firstOrNull import kotlinx.coroutines.launch</ID>
+    <ID>ImportOrdering:SettingsScreen.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.core.* import androidx.compose.animation.expandVertically import androidx.compose.animation.fadeIn import androidx.compose.animation.fadeOut import androidx.compose.animation.shrinkVertically import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.LazyRow import androidx.compose.foundation.lazy.items import androidx.compose.foundation.shape.CircleShape import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.foundation.text.BasicTextField import androidx.compose.material3.Slider import androidx.compose.material3.SliderDefaults import androidx.compose.runtime.* import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Brush import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.SolidColor import androidx.compose.ui.graphics.toArgb import androidx.compose.ui.platform.LocalContext import androidx.compose.ui.text.TextStyle import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.viewmodels.SettingsViewModel import com.daex.android.ui.viewmodels.TtsViewModel import com.daex.android.domain.Model import com.daex.android.domain.ModelBank import com.daex.android.data.ModelManager import com.daex.android.ui.viewmodels.ModelStatus import com.daex.android.ui.viewmodels.HapticType import com.daex.android.framework.ToolRegistry import com.daex.android.ui.components.ConfirmDialog import com.daex.android.ui.components.DaexSwitch import com.daex.android.ui.theme.DaexTheme import com.daex.android.ui.theme.DesignTokens</ID>
+    <ID>ImportOrdering:SettingsViewModel.kt$import androidx.lifecycle.ViewModel import androidx.lifecycle.viewModelScope import com.daex.android.data.DaexPreferences import com.daex.android.data.DownloadPhase import com.daex.android.data.GenerativeDownloadStatus import com.daex.android.data.ModelDownloadState import com.daex.android.data.ModelManager import com.daex.android.domain.Model import com.daex.android.framework.BackendType import com.daex.android.ui.theme.DesignTokens import com.daex.android.framework.DaexService import com.daex.android.framework.DeviceService import com.daex.android.framework.DeviceSpecs import com.daex.android.framework.ModelDownloadService import com.daex.android.framework.ToolRegistry import android.os.VibrationEffect import kotlinx.coroutines.Job import kotlinx.coroutines.coroutineScope import kotlinx.coroutines.flow.MutableStateFlow import kotlinx.coroutines.flow.StateFlow import kotlinx.coroutines.flow.asStateFlow import kotlinx.coroutines.flow.collectLatest import kotlinx.coroutines.flow.first import kotlinx.coroutines.flow.firstOrNull import kotlinx.coroutines.launch</ID>
     <ID>ImportOrdering:Sidebar.kt$import androidx.compose.animation.AnimatedVisibility import androidx.compose.animation.core.tween import androidx.compose.animation.slideInHorizontally import androidx.compose.animation.slideOutHorizontally import androidx.compose.foundation.ExperimentalFoundationApi import androidx.compose.foundation.background import androidx.compose.foundation.border import androidx.compose.foundation.clickable import androidx.compose.foundation.combinedClickable import androidx.compose.foundation.layout.* import androidx.compose.foundation.lazy.LazyColumn import androidx.compose.foundation.lazy.items import androidx.compose.material.DropdownMenu import androidx.compose.material.DropdownMenuItem import androidx.compose.material.Text import androidx.compose.foundation.shape.RoundedCornerShape import androidx.compose.foundation.text.BasicText import androidx.compose.foundation.text.BasicTextField import androidx.compose.runtime.Composable import androidx.compose.runtime.LaunchedEffect import androidx.compose.runtime.collectAsState import androidx.compose.runtime.getValue import androidx.compose.runtime.mutableStateOf import androidx.compose.runtime.remember import androidx.compose.runtime.setValue import androidx.compose.ui.Alignment import androidx.compose.ui.Modifier import androidx.compose.ui.draw.clip import androidx.compose.ui.graphics.Color import androidx.compose.ui.graphics.SolidColor import androidx.compose.ui.text.TextStyle import androidx.compose.ui.text.font.FontWeight import androidx.compose.ui.text.style.TextOverflow import androidx.compose.ui.unit.dp import androidx.compose.ui.unit.sp import com.daex.android.ui.viewmodels.ChatViewModel import com.daex.android.ui.components.EmptyChatIcon import com.daex.android.ui.components.EmptyState import com.daex.android.ui.theme.DaexTheme</ID>
     <ID>ImportOrdering:SpeechManager.kt$import android.content.Context import android.content.Intent import android.os.Bundle import android.speech.RecognitionListener import android.speech.RecognizerIntent import android.speech.SpeechRecognizer import android.os.Handler import android.os.Looper import com.daex.android.ui.viewmodels.VoiceState</ID>
     <ID>Indentation:ChatViewModel.kt$ChatViewModel$ </ID>
@@ -409,7 +410,6 @@
     <ID>Indentation:DocumentLibraryModal.kt$ </ID>
     <ID>Indentation:GalleryScreen.kt$ </ID>
     <ID>Indentation:LandingScreen.kt$ </ID>
-    <ID>Indentation:MessageLine.kt$ </ID>
     <ID>Indentation:ModelManager.kt$ModelManager$ </ID>
     <ID>Indentation:RecallMemoryTool.kt$RecallMemoryTool$ </ID>
     <ID>Indentation:SettingsScreen.kt$ </ID>
@@ -424,10 +424,9 @@
     <ID>LongMethod:ChatViewModel.kt$ChatViewModel$fun submitAudioPrompt(audioPath: String)</ID>
     <ID>LongMethod:ChatViewModel.kt$ChatViewModel$fun submitPrompt(prompt: String)</ID>
     <ID>LongMethod:ChatViewModel.kt$ChatViewModel$suspend fun performCompaction(convId: String, messages: List&lt;Message&gt;, maxContextLimit: Int)</ID>
-    <ID>LongMethod:ConfirmDialog.kt$@Composable fun ConfirmDialog( visible: Boolean, title: String, message: String, confirmLabel: String = "CONFIRM", onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
+    <ID>LongMethod:ConfirmDialog.kt$@Composable fun ConfirmDialog( visible: Boolean, title: String, message: String, confirmLabel: String = "confirm", onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongMethod:CrashReportModal.kt$@Composable fun CrashReportModal( crashFile: File, onDismiss: () -&gt; Unit )</ID>
     <ID>LongMethod:DaexAnimations.kt$@Composable fun AmbientAura( intensity: Float, modifier: Modifier = Modifier, color: Color = DaexTheme.colors.primary, tiltEnabled: Boolean = true )</ID>
-    <ID>LongMethod:DaexAnimations.kt$@Composable fun DaexLoader( size: Dp = 40.dp )</ID>
     <ID>LongMethod:DaexAnimations.kt$@Composable fun DaexLogo( size: Dp = 24.dp, ambient: Boolean = false )</ID>
     <ID>LongMethod:DaexComponents.kt$@Composable fun AudioWaveformPulseRings( amplitude: Float, modifier: Modifier = Modifier, ringColor: Color = DaexTheme.colors.primary )</ID>
     <ID>LongMethod:DaexComponents.kt$fun androidx.compose.ui.graphics.drawscope.DrawScope.drawVoiceWaveform( phase: Float, amplitude: Float, color: Color, alpha: Float )</ID>
@@ -436,7 +435,6 @@
     <ID>LongMethod:DaexRag.kt$DaexRagImpl$override suspend fun queryDocuments(query: String, maxResults: Int, activeFileNames: List&lt;String&gt;): List&lt;String&gt;</ID>
     <ID>LongMethod:DaexService.kt$DaexServiceImpl$override suspend fun initContext(modelPath: String, backendType: BackendType, isSpeculativeDecodingEnabled: Boolean): BackendType</ID>
     <ID>LongMethod:DaexService.kt$DaexServiceImpl$private suspend fun generateResponseAttempt( messages: List&lt;Message&gt;, systemContext: String, isReasoningEnabled: Boolean, temperature: Float, topK: Int, topP: Float, customSystemPrompt: String, isToolCallingEnabled: Boolean, disabledToolIds: Set&lt;String&gt;, onRequestPermission: (suspend (String, String) -&gt; Boolean)?, onStatusUpdate: ((String?) -&gt; Unit)?, maxTokens: Int, isLiveVoiceActive: Boolean, conversationId: String?, allowReuse: Boolean, onToken: (String) -&gt; Unit ): GenerationResult</ID>
-    <ID>LongMethod:DaexTheme.kt$@Composable fun DaexAppTheme( primaryColor: Color = Color(0xFF00FFFF), isDark: Boolean = true, content: @Composable () -&gt; Unit )</ID>
     <ID>LongMethod:DocumentLibraryModal.kt$@Composable fun DocumentLibraryModal( visible: Boolean, onClose: () -&gt; Unit, uploadedFiles: List&lt;String&gt;, attachedFiles: List&lt;String&gt;, onToggleAttachment: (String) -&gt; Unit, onDeleteFromLibrary: (String) -&gt; Unit, onUploadNew: () -&gt; Unit )</ID>
     <ID>LongMethod:ExecutionScreen.kt$@Composable fun ExecutionScreen( chatViewModel: ChatViewModel, audioSessionViewModel: AudioSessionViewModel, ttsViewModel: TtsViewModel, settingsViewModel: SettingsViewModel, modelManager: ModelManager, onBack: () -&gt; Unit, onOpenGallery: () -&gt; Unit, onOpenSettings: () -&gt; Unit )</ID>
     <ID>LongMethod:GalleryScreen.kt$@Composable fun GalleryScreen( settingsViewModel: SettingsViewModel, modelManager: ModelManager, onBack: () -&gt; Unit )</ID>
@@ -459,7 +457,7 @@
     <ID>LongMethod:Sidebar.kt$@OptIn(ExperimentalFoundationApi::class) @Composable fun Sidebar( visible: Boolean, onClose: () -&gt; Unit, onNewConversation: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onOpenGallery: () -&gt; Unit, onOpenSavedPrompts: () -&gt; Unit = {}, chatViewModel: ChatViewModel )</ID>
     <ID>LongParameterList:AudioRecorder.kt$AudioRecorder$( scope: CoroutineScope, speechThreshold: Float = 0.015f, silenceThreshold: Float = 0.008f, silenceDurationMs: Long = 1500L, ttsGateState: () -&gt; TtsGateState = { TtsGateState.CLEAR }, onSpeechStarted: (() -&gt; Unit)? = null, onSilenceDetected: (() -&gt; Unit)? = null, onAmplitude: (Float) -&gt; Unit )</ID>
     <ID>LongParameterList:ChatViewModel.kt$ChatViewModel$( private val daexService: DaexService, private val modelManager: ModelManager? = null, private val daexMemory: DaexMemory? = null, private val daexCoreMemory: DaexCoreMemory? = null, private val preferences: DaexPreferences? = null, private val daexRag: DaexRag? = null, private val daexSkillManager: DaexSkillManager? = null, private val context: android.content.Context? = null, private val settingsViewModel: SettingsViewModel, private val ttsViewModel: TtsViewModel )</ID>
-    <ID>LongParameterList:ConfirmDialog.kt$( visible: Boolean, title: String, message: String, confirmLabel: String = "CONFIRM", onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
+    <ID>LongParameterList:ConfirmDialog.kt$( visible: Boolean, title: String, message: String, confirmLabel: String = "confirm", onConfirm: () -&gt; Unit, onDismiss: () -&gt; Unit )</ID>
     <ID>LongParameterList:DaexComponents.kt$( icon: @Composable (Color) -&gt; Unit, title: String, modifier: Modifier = Modifier, subtitle: String? = null, actionLabel: String? = null, onAction: (() -&gt; Unit)? = null )</ID>
     <ID>LongParameterList:DaexComponents.kt$( onClick: () -&gt; Unit, modifier: Modifier = Modifier, enabled: Boolean = true, backgroundColor: Color = DaexTheme.colors.primary, useDefaultPadding: Boolean = true, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp), content: @Composable () -&gt; Unit )</ID>
     <ID>LongParameterList:DaexComponents.kt$( value: String, onValueChange: (String) -&gt; Unit, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default, textStyle: TextStyle = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onBackground), backgroundColor: Color = DaexTheme.colors.surface, minLines: Int = 1, maxLines: Int = Int.MAX_VALUE )</ID>
@@ -547,19 +545,14 @@
     <ID>MagicNumber:ChatViewModel.kt$ChatViewModel$90000</ID>
     <ID>MagicNumber:ConfirmDialog.kt$0.9f</ID>
     <ID>MagicNumber:CrashReportModal.kt$0.9f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$0.18f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$0.26f</ID>
     <ID>MagicNumber:DaexAnimations.kt$0.6f</ID>
     <ID>MagicNumber:DaexAnimations.kt$0.8f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$1.2f</ID>
     <ID>MagicNumber:DaexAnimations.kt$1.5f</ID>
     <ID>MagicNumber:DaexAnimations.kt$1000</ID>
     <ID>MagicNumber:DaexAnimations.kt$100f</ID>
     <ID>MagicNumber:DaexAnimations.kt$16f</ID>
     <ID>MagicNumber:DaexAnimations.kt$18f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$2.4f</ID>
     <ID>MagicNumber:DaexAnimations.kt$2.5f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$2000</ID>
     <ID>MagicNumber:DaexAnimations.kt$20f</ID>
     <ID>MagicNumber:DaexAnimations.kt$26f</ID>
     <ID>MagicNumber:DaexAnimations.kt$3</ID>
@@ -568,14 +561,12 @@
     <ID>MagicNumber:DaexAnimations.kt$30f</ID>
     <ID>MagicNumber:DaexAnimations.kt$32f</ID>
     <ID>MagicNumber:DaexAnimations.kt$34f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$3f</ID>
     <ID>MagicNumber:DaexAnimations.kt$4000</ID>
     <ID>MagicNumber:DaexAnimations.kt$40f</ID>
     <ID>MagicNumber:DaexAnimations.kt$44f</ID>
     <ID>MagicNumber:DaexAnimations.kt$46f</ID>
     <ID>MagicNumber:DaexAnimations.kt$48f</ID>
     <ID>MagicNumber:DaexAnimations.kt$49f</ID>
-    <ID>MagicNumber:DaexAnimations.kt$500</ID>
     <ID>MagicNumber:DaexAnimations.kt$5000</ID>
     <ID>MagicNumber:DaexAnimations.kt$50f</ID>
     <ID>MagicNumber:DaexAnimations.kt$54f</ID>
@@ -633,7 +624,6 @@
     <ID>MagicNumber:DaexComponents.kt$0.8f</ID>
     <ID>MagicNumber:DaexComponents.kt$0.95f</ID>
     <ID>MagicNumber:DaexComponents.kt$0.9f</ID>
-    <ID>MagicNumber:DaexComponents.kt$0xFFFFFFFF</ID>
     <ID>MagicNumber:DaexComponents.kt$1.5f</ID>
     <ID>MagicNumber:DaexComponents.kt$10</ID>
     <ID>MagicNumber:DaexComponents.kt$1800</ID>
@@ -652,7 +642,6 @@
     <ID>MagicNumber:DaexMessageFtsHelper.kt$DaexMessageFtsHelper$3</ID>
     <ID>MagicNumber:DaexPreferences.kt$DaexPreferences$0.7f</ID>
     <ID>MagicNumber:DaexPreferences.kt$DaexPreferences$0.9f</ID>
-    <ID>MagicNumber:DaexPreferences.kt$DaexPreferences$0xFF00FFFF</ID>
     <ID>MagicNumber:DaexPreferences.kt$DaexPreferences$1024</ID>
     <ID>MagicNumber:DaexPreferences.kt$DaexPreferences$40</ID>
     <ID>MagicNumber:DaexRag.kt$DaexRagImpl$100</ID>
@@ -680,34 +669,10 @@
     <ID>MagicNumber:DaexService.kt$DaexServiceImpl$60</ID>
     <ID>MagicNumber:DaexService.kt$DaexServiceImpl$86400</ID>
     <ID>MagicNumber:DaexSkillManager.kt$DaexSkillManagerImpl$3</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF000000</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF00FFFF</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF0D0D0D</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF0F172A</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF16A34A</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF334155</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFF4ADE80</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFD97706</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFDC2626</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFE2E8F0</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFEF4444</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFF59E0B</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFF8FAFC</ID>
-    <ID>MagicNumber:DaexTheme.kt$0xFFFFFFFF</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0.35f</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0.75f</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFF00FFFF</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFF0891B2</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFF16A34A</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFF4ADE80</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFF7C3AED</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFFA855F7</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFFD6002F</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFFD97706</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFFEDAEC0</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFFF59E0B</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0xFFFF003C</ID>
-    <ID>MagicNumber:DaexTheme.kt$DaexTheme$1.1f</ID>
+    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0.25f</ID>
+    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0.3f</ID>
+    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0.55f</ID>
+    <ID>MagicNumber:DaexTheme.kt$DaexTheme$0.5f</ID>
     <ID>MagicNumber:DaexTheme.kt$DaexTheme$3</ID>
     <ID>MagicNumber:DeviceToolSets.kt$BatteryStatusTool$100</ID>
     <ID>MagicNumber:DeviceToolSets.kt$StorageStatusTool$1024.0</ID>
@@ -722,9 +687,6 @@
     <ID>MagicNumber:ExecutionScreen.kt$0.7f</ID>
     <ID>MagicNumber:ExecutionScreen.kt$0.85f</ID>
     <ID>MagicNumber:ExecutionScreen.kt$0.8f</ID>
-    <ID>MagicNumber:ExecutionScreen.kt$0xFF06B6D4</ID>
-    <ID>MagicNumber:ExecutionScreen.kt$0xFF6366F1</ID>
-    <ID>MagicNumber:ExecutionScreen.kt$0xFFA855F7</ID>
     <ID>MagicNumber:ExecutionScreen.kt$1.1f</ID>
     <ID>MagicNumber:ExecutionScreen.kt$100f</ID>
     <ID>MagicNumber:ExecutionScreen.kt$150</ID>
@@ -775,16 +737,10 @@
     <ID>MagicNumber:MemoryEditorModal.kt$0.9f</ID>
     <ID>MagicNumber:MemoryEditorModal.kt$220</ID>
     <ID>MagicNumber:MemoryEditorModal.kt$280</ID>
-    <ID>MagicNumber:MessageLine.kt$0.5f</ID>
-    <ID>MagicNumber:MessageLine.kt$0.8f</ID>
-    <ID>MagicNumber:MessageLine.kt$0xFFA855F7</ID>
-    <ID>MagicNumber:MessageLine.kt$1200</ID>
-    <ID>MagicNumber:MessageLine.kt$1600</ID>
-    <ID>MagicNumber:MessageLine.kt$3</ID>
-    <ID>MagicNumber:MessageLine.kt$3f</ID>
-    <ID>MagicNumber:MessageLine.kt$400</ID>
-    <ID>MagicNumber:MessageLine.kt$4f</ID>
-    <ID>MagicNumber:MessageLine.kt$800</ID>
+    <ID>MagicNumber:MessageLine.kt$1000</ID>
+    <ID>MagicNumber:MessageLine.kt$499</ID>
+    <ID>MagicNumber:MessageLine.kt$500</ID>
+    <ID>MagicNumber:MessageLine.kt$999</ID>
     <ID>MagicNumber:ModelDownloadService.kt$ModelDownloadService$100</ID>
     <ID>MagicNumber:ModelManager.kt$ModelManager$0.9</ID>
     <ID>MagicNumber:ModelManager.kt$ModelManager$100</ID>
@@ -796,13 +752,6 @@
     <ID>MagicNumber:ModelSelectorModal.kt$0.6f</ID>
     <ID>MagicNumber:SavedPromptLibraryModal.kt$0.6f</ID>
     <ID>MagicNumber:SettingsScreen.kt$0.5f</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFF00FFFF</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFF4ADE80</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFFA855F7</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFFEDAEC0</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFFF59E0B</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFFFF003C</ID>
-    <ID>MagicNumber:SettingsScreen.kt$0xFFFFFF</ID>
     <ID>MagicNumber:SettingsScreen.kt$10</ID>
     <ID>MagicNumber:SettingsScreen.kt$100f</ID>
     <ID>MagicNumber:SettingsScreen.kt$1024.0</ID>
@@ -818,7 +767,6 @@
     <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$0.7f</ID>
     <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$0.8f</ID>
     <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$0.9f</ID>
-    <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$0xFF00FFFF</ID>
     <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$10</ID>
     <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$100</ID>
     <ID>MagicNumber:SettingsViewModel.kt$SettingsViewModel$1024</ID>
@@ -840,7 +788,6 @@
     <ID>MaxLineLength:AudioSessionViewModel.kt$AudioSessionViewModel$val</ID>
     <ID>MaxLineLength:AudioSessionViewModel.kt$AudioSessionViewModel$val audioManager = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager</ID>
     <ID>MaxLineLength:ChangelogModal.kt$style = DaexTheme.typography.h2.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.5f))</ID>
-    <ID>MaxLineLength:ChatViewModel.kt$ChatViewModel$"[SYSTEM_LOG]: MEMORY UPDATED — learned: " + curationResult.learnedBullets.joinToString("; ")</ID>
     <ID>MaxLineLength:ChatViewModel.kt$ChatViewModel$.</ID>
     <ID>MaxLineLength:ChatViewModel.kt$ChatViewModel$android.util.Log.d("ChatCompaction", "Middle region contains $middleTokens tokens. Summary budget: $targetTokens tokens.")</ID>
     <ID>MaxLineLength:ChatViewModel.kt$ChatViewModel$android.util.Log.i("ChatViewModel", "Context pressure warning: $currentTokens tokens. Triggering compaction check...")</ID>
@@ -934,21 +881,22 @@
     <ID>MaxLineLength:DeviceToolSets.kt$ToolRegistry$ToolRegistryEntry("sendEmail", "Send Email", "Open the email client with a prefilled message", defaultEnabled = false)</ID>
     <ID>MaxLineLength:DeviceToolSets.kt$ToolRegistry$ToolRegistryEntry("skills", "Modular Skills", "Discover and load domain-specific skill instructions", defaultEnabled = true)</ID>
     <ID>MaxLineLength:DocumentLibraryModal.kt$.</ID>
-    <ID>MaxLineLength:DocumentLibraryModal.kt$color = if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.08f)</ID>
-    <ID>MaxLineLength:DocumentLibraryModal.kt$style = DaexTheme.typography.caption.copy(color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 10.sp)</ID>
+    <ID>MaxLineLength:DocumentLibraryModal.kt$color = if (isAttached) DaexTheme.colors.onBackground else DaexTheme.colors.onBackground.copy(alpha = 0.7f)</ID>
+    <ID>MaxLineLength:DocumentLibraryModal.kt$color = if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.4f) else DaexTheme.colors.onBackground.copy(alpha = 0.08f)</ID>
+    <ID>MaxLineLength:DocumentLibraryModal.kt$style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.onPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp)</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$.</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "+", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.primary, fontSize = 18.sp))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "CPU Backend", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "Downloading model... $downloadProgress%", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "GPU Offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "Loading engine into memory...", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "Model not loaded — tap to initialize", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "NPU Acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "RETRY", modifier = Modifier.clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "Vectorizing file...", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "CPU", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "GPU offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "NPU acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "downloading model, $downloadProgress%", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "engine not loaded, tap to load", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "indexing file", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "loading the engine", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = "retry", modifier = Modifier.clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp))</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = attachedFiles[index], style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.primary))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = errorMessage ?: "Model error", modifier = Modifier.weight(1f), style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.error, fontSize = 12.sp))</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = if (isReasoningEnabled) "REASONING" else "FAST", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp, letterSpacing = 1.sp))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = errorMessage ?: "model error", modifier = Modifier.weight(1f), style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.error, fontSize = 12.sp))</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$BasicText(text = if (isReasoningEnabled) "reasoning" else "fast", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp))</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$Box</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$Box(modifier = Modifier.fillMaxWidth(downloadProgress / 100f).fillMaxHeight().background(DaexTheme.colors.warning))</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.4f)))</ID>
@@ -975,7 +923,7 @@
     <ID>MaxLineLength:ExecutionScreen.kt$enabled = (isGenerating || isModelReady) &amp;&amp; (isGenerating || inputText.isNotEmpty() || (!isVoiceSessionActive &amp;&amp; voiceState != VoiceState.PROCESSING)) &amp;&amp; transitionProgress &lt; 0.5f</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$if</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$isGenerating &amp;&amp; lastMsg != null &amp;&amp; lastMsg.role == "model" &amp;&amp; lastMsg.content.isEmpty() &amp;&amp; !lastMsg.thoughtContent.isNullOrEmpty()</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$isTtsEnabled &amp;&amp; !isTtsDownloaded -&gt; "Download TTS engine in settings to start..."</ID>
+    <ID>MaxLineLength:ExecutionScreen.kt$isTtsEnabled &amp;&amp; !isTtsDownloaded -&gt; "download the voice engine in settings first"</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$modelStatus == ModelStatus.LOADING || modelStatus == ModelStatus.DOWNLOADING || isReflecting || isVectorizing -&gt; DaexTheme.colors.warning</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(DaexTheme.colors.primary.copy(alpha = 0.12f)).border(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 4.dp)</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$onClick = { settingsViewModel.triggerHapticFeedback(context); documentLibraryVisible = true }</ID>
@@ -983,7 +931,6 @@
     <ID>MaxLineLength:ExecutionScreen.kt$recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$renderEffect = android.graphics.RenderEffect.createBlurEffect(20f, 20f, android.graphics.Shader.TileMode.DECAL).asComposeRenderEffect()</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$val</ID>
-    <ID>MaxLineLength:ExecutionScreen.kt$val isLastModel = msg.role == "model" &amp;&amp; visibleMessages.subList(index + 1, visibleMessages.size).none { it.role == "model" }</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$val showBadgeDropdown = modelStatus == ModelStatus.READY &amp;&amp; !isGenerating &amp;&amp; !isReflecting &amp;&amp; !isVectorizing</ID>
     <ID>MaxLineLength:ExecutionScreen.kt$width = if (isVoiceSessionActive) 1.dp else (0.5.dp + (1.dp * dragProgress).coerceAtMost(1.dp))</ID>
@@ -994,7 +941,7 @@
     <ID>MaxLineLength:FtsQuerySanitizer.kt$FtsQuerySanitizer$"same"</ID>
     <ID>MaxLineLength:FtsQuerySanitizer.kt$FtsQuerySanitizer$"theyre"</ID>
     <ID>MaxLineLength:FtsQuerySanitizer.kt$FtsQuerySanitizer$"who"</ID>
-    <ID>MaxLineLength:GalleryScreen.kt$!hasEnoughStorage -&gt; "NOT ENOUGH FREE STORAGE — FREE UP ${modelManager.formatBytes(storageShortfall).uppercase()}"</ID>
+    <ID>MaxLineLength:GalleryScreen.kt$!hasEnoughStorage -&gt; "not enough free storage, free up ${modelManager.formatBytes(storageShortfall)}"</ID>
     <ID>MaxLineLength:GalleryScreen.kt$)</ID>
     <ID>MaxLineLength:GalleryScreen.kt$.</ID>
     <ID>MaxLineLength:GalleryScreen.kt$ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED</ID>
@@ -1013,48 +960,37 @@
     <ID>MaxLineLength:KokoroTtsService.kt$KokoroTtsService$android.util.Log.w("KokoroTtsService", "Cannot initialize Kokoro TTS engine: model files are not downloaded yet.")</ID>
     <ID>MaxLineLength:KokoroTtsService.kt$KokoroTtsService$if</ID>
     <ID>MaxLineLength:KokoroTtsService.kt$KokoroTtsService$val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()</ID>
-    <ID>MaxLineLength:LandingScreen.kt$"Checking GPU rendering pipeline (Vulkan Level 12)... ${if (specs.hasVulkan) "SUPPORTED" else "UNSUPPORTED"}"</ID>
+    <ID>MaxLineLength:LandingScreen.kt$"Checking GPU rendering pipeline (Vulkan Level 12)... ${if (specs.hasVulkan) "supported" else "unsupported"}"</ID>
     <ID>MaxLineLength:LandingScreen.kt$"Scanning Qualcomm/Tensor NPU Hardware... ${if (specs.socModel.isNotEmpty()) specs.socModel else "Generic chip"}"</ID>
     <ID>MaxLineLength:LandingScreen.kt$)</ID>
     <ID>MaxLineLength:LandingScreen.kt$.</ID>
     <ID>MaxLineLength:LandingScreen.kt$ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED</ID>
-    <ID>MaxLineLength:LandingScreen.kt$Pair("CHAIN OF THOUGHT REASONING", "DAEX displays real-time execution thoughts. Watch the reasoning channel process concepts live before the final response is composed.")</ID>
-    <ID>MaxLineLength:LandingScreen.kt$Pair("LIVE VOICE MODE", "Speak naturally and Icarus answers out loud with a fully on-device voice — hands-free conversation with automatic turn detection.")</ID>
-    <ID>MaxLineLength:LandingScreen.kt$Pair("LOCAL RAG KNOWLEDGE BASES", "Vectorize local PDF or text files entirely offline. An on-device embedding engine indexes your documents so answers can be grounded in your own content.")</ID>
-    <ID>MaxLineLength:LandingScreen.kt$Pair("SECURE SYSTEM CALLS", "Icarus can trigger sandboxed device actions — with your approval. Its toolkit is modular and grows over time.")</ID>
-    <ID>MaxLineLength:LandingScreen.kt$Pair("TOTAL RECALL", "Every conversation is saved on-device and searchable. Icarus maintains a curated core memory of what matters to you — and can recall past sessions when relevant.")</ID>
+    <ID>MaxLineLength:LandingScreen.kt$Message("tour_l1", "system", "$SYSTEM_LOG_PREFIX indexed privacy_policy.pdf, local and offline")</ID>
+    <ID>MaxLineLength:LandingScreen.kt$Pair("device tools", "Icarus can trigger sandboxed device actions — with your approval. Its toolkit is modular and grows over time.")</ID>
+    <ID>MaxLineLength:LandingScreen.kt$Pair("live voice", "Speak naturally and Icarus answers out loud with a fully on-device voice — hands-free conversation with automatic turn detection.")</ID>
+    <ID>MaxLineLength:LandingScreen.kt$Pair("memory across conversations", "Every conversation is saved on-device and searchable. Icarus maintains a curated core memory of what matters to you — and can recall past sessions when relevant.")</ID>
+    <ID>MaxLineLength:LandingScreen.kt$Pair("reasoning", "DAEX displays real-time execution thoughts. Watch the reasoning channel process concepts live before the final response is composed.")</ID>
+    <ID>MaxLineLength:LandingScreen.kt$Pair("your documents", "Vectorize local PDF or text files entirely offline. An on-device embedding engine indexes your documents so answers can be grounded in your own content.")</ID>
     <ID>MaxLineLength:LandingScreen.kt$Row</ID>
     <ID>MaxLineLength:LandingScreen.kt$board.contains("sm8650") || board.contains("pineapple") || hardware.contains("sm8650") || model.contains("s928")</ID>
     <ID>MaxLineLength:LandingScreen.kt$board.contains("sm8850") || board.contains("cliffs") || hardware.contains("sm8850") || model.contains("s948")</ID>
     <ID>MaxLineLength:LandingScreen.kt$color = if (canProceed) DaexTheme.colors.onPrimary else DaexTheme.colors.onSurface.copy(alpha = 0.2f)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$color = if (consoleLines[index].startsWith("SUCCESS")) DaexTheme.colors.success else Color.White.copy(alpha = 0.8f)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$color = if (selectedSize == size) DaexTheme.colors.primary else Color.White.copy(alpha = 0.4f)</ID>
+    <ID>MaxLineLength:LandingScreen.kt$color = if (consoleLines[index].startsWith("done")) DaexTheme.colors.success else DaexTheme.colors.onBackground.copy(alpha = 0.8f)</ID>
+    <ID>MaxLineLength:LandingScreen.kt$color = if (selectedSize == size) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.4f)</ID>
     <ID>MaxLineLength:LandingScreen.kt$color = if (selectedSize == size) DaexTheme.colors.primary.copy(alpha = 0.5f) else Color.Transparent</ID>
-    <ID>MaxLineLength:LandingScreen.kt$color = if (selectedVariantIndex == idx) DaexTheme.colors.primary else Color.White.copy(alpha = 0.4f)</ID>
+    <ID>MaxLineLength:LandingScreen.kt$color = if (selectedVariantIndex == idx) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.4f)</ID>
     <ID>MaxLineLength:LandingScreen.kt$color = if (selectedVariantIndex == idx) DaexTheme.colors.primary.copy(alpha = 0.5f) else Color.Transparent</ID>
     <ID>MaxLineLength:LandingScreen.kt$description = "DAEX functions with zero network connectivity. Perfect for high-privacy environments and guaranteed system access anywhere."</ID>
     <ID>MaxLineLength:LandingScreen.kt$description = "Engineered to map local AI model operations directly to your device CPU, GPU, and hardware Neural Processing Units (NPUs)."</ID>
     <ID>MaxLineLength:LandingScreen.kt$description = "Neural model execution runs entirely inside your device sandbox. No chat logs or inputs are ever leaked to external cloud networks."</ID>
     <ID>MaxLineLength:LandingScreen.kt$notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f), fontSize = 8.sp)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp, fontWeight = FontWeight.Bold)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold)</ID>
-    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)</ID>
+    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground, fontSize = 12.sp)</ID>
+    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.3f), fontSize = 8.sp)</ID>
+    <ID>MaxLineLength:LandingScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.4f), fontSize = 8.sp)</ID>
     <ID>MaxLineLength:LandingScreen.kt$text = "Chunk, embed, and search your local PDF and text documents offline. References are injected directly into LLM prompts without cloud server processing."</ID>
-    <ID>MaxLineLength:LandingScreen.kt$text = "Formulating local security policy response...\nChecking privacy sandbox compliance..."</ID>
     <ID>MaxLineLength:LandingScreen.kt$text = "Icarus executes secure functions on your device environment — with per-tool controls you can toggle anytime. Everything is processed locally."</ID>
     <ID>MaxLineLength:LandingScreen.kt$text = "Your facts, topics of interest, and system settings are compiled silently into a local file after conversations. Zero data transfers occur external to the device."</ID>
-    <ID>MaxLineLength:LandingScreen.kt$text = if (modelStatus == ModelStatus.DOWNLOADING) "DOWNLOADING LIBS..." else "INITIALIZING SYSTEMS..."</ID>
     <ID>MaxLineLength:MemoryEditorModal.kt$val screenHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { configuration.screenHeightDp.dp.toPx() }</ID>
-    <ID>MaxLineLength:MessageLine.kt$Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(DaexTheme.colors.onSurface.copy(alpha = 0.06f)))</ID>
-    <ID>MaxLineLength:MessageLine.kt$color = if (isGenerating) Color(0xFFA855F7) else DaexTheme.colors.onSurface.copy(alpha = 0.35f)</ID>
-    <ID>MaxLineLength:MessageLine.kt$color = if (isSpeaking) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.4f)</ID>
-    <ID>MaxLineLength:MessageLine.kt$color = if (message.isPinned) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.25f)</ID>
-    <ID>MaxLineLength:MessageLine.kt$color = if (message.isPinned) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.4f)</ID>
-    <ID>MaxLineLength:MessageLine.kt$shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 0.dp)</ID>
-    <ID>MaxLineLength:MessageLine.kt$val dotAlpha = if (isThinkingOrGenerating) breathingAlpha else (if (isGenerating) 1f else 0.5f)</ID>
     <ID>MaxLineLength:ModelBank.kt$ModelBank$downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"</ID>
     <ID>MaxLineLength:ModelBank.kt$ModelBank$downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it_Google_Tensor_G5.litertlm"</ID>
     <ID>MaxLineLength:ModelBank.kt$ModelBank$downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it_qualcomm_sm8750.litertlm"</ID>
@@ -1072,28 +1008,28 @@
     <ID>MaxLineLength:ModelDownloadService.kt$ModelDownloadService$ModelDownloadState.updateGenerative(GenerativeDownloadStatus(requestId, model.id, phase, error = e.message))</ID>
     <ID>MaxLineLength:ModelDownloadService.kt$ModelDownloadService$ModelDownloadState.updateKokoro(KokoroDownloadStatus(requestId, DownloadPhase.DOWNLOADING, percent))</ID>
     <ID>MaxLineLength:ModelManager.kt$ModelManager$throw Exception("Device does not meet the required ${formatBytes(model.requiredRAM)} of RAM for this model.")</ID>
-    <ID>MaxLineLength:ModelSelectorModal.kt$style = DaexTheme.typography.body1.copy(color = Color.White, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:ModelSelectorModal.kt$.</ID>
+    <ID>MaxLineLength:ModelSelectorModal.kt$style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onBackground, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:ModelSelectorModal.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.4f))</ID>
     <ID>MaxLineLength:RecallMemoryTool.kt$RecallMemoryTool$@Tool(description = "Search the user's past conversations (beyond what's in the current chat) for relevant context. Use this when the user references something discussed before that isn't in the visible history.")</ID>
     <ID>MaxLineLength:RecallMemoryTool.kt$RecallMemoryTool$@ToolParam(description = "What to search for, e.g. the topic or question to recall past context about") query: String</ID>
     <ID>MaxLineLength:SavedPromptLibraryModal.kt$.</ID>
     <ID>MaxLineLength:SettingsScreen.kt$.</ID>
     <ID>MaxLineLength:SettingsScreen.kt$Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(DaexTheme.colors.onSurface.copy(alpha = 0.08f)))</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))</ID>
     <ID>MaxLineLength:SettingsScreen.kt$color = DaexTheme.colors.onSurface.copy(alpha = if (enabled) 0.9f else 0.4f)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$color = if (displayColor == Color.White) Color.Black else Color.White</ID>
     <ID>MaxLineLength:SettingsScreen.kt$color = if (isActive) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.5f)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt$color = if (isSelected) DaexTheme.colors.tones.white else DaexTheme.colors.tones.dim</ID>
+    <ID>MaxLineLength:SettingsScreen.kt$color = if (isSelected) DaexTheme.colors.tones.white else DaexTheme.colors.tones.faint</ID>
     <ID>MaxLineLength:SettingsScreen.kt$settingsViewModel.triggerHapticFeedback(context, force = true, type = com.daex.android.ui.viewmodels.HapticType.TICK)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$style = DaexTheme.typography.body2.copy(color = DaexTheme.colors.onBackground)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$style = DaexTheme.typography.body2.copy(color = DaexTheme.colors.onSurface.copy(alpha = 0.3f))</ID>
     <ID>MaxLineLength:SettingsScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onSurface.copy(alpha = 0.5f), fontSize = 11.sp)</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt$style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$text = "${profile.region} • ${if (profile.gender.contains("Female")) "♀" else "♂"}"</ID>
     <ID>MaxLineLength:SettingsScreen.kt$text = "Icarus has a fixed core personality — instructions here are appended on top, not a replacement."</ID>
     <ID>MaxLineLength:SettingsScreen.kt$val borderCl = if (isSelected) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.15f)</ID>
     <ID>MaxLineLength:SettingsScreen.kt$val cardBg = if (isSelected) DaexTheme.colors.primary.copy(alpha = 0.15f) else DaexTheme.colors.background</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$val customDisplayColor = if (isCustomActive) DaexTheme.getAdjustedColor(primaryColor, isDark) else Color.Transparent</ID>
     <ID>MaxLineLength:SettingsScreen.kt$val freeStorageGb = String.format(java.util.Locale.US, "%.1f", specs.freeStorage / (1024.0 * 1024.0 * 1024.0))</ID>
-    <ID>MaxLineLength:SettingsScreen.kt$val pickedColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))</ID>
     <ID>MaxLineLength:SettingsScreen.kt$val ramGb = String.format(java.util.Locale.US, "%.1f", specs.totalRAM / (1024.0 * 1024.0 * 1024.0))</ID>
     <ID>MaxLineLength:SettingsViewModel.kt$SettingsViewModel$HapticType.DOUBLE_CLICK -&gt; VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)</ID>
     <ID>MaxLineLength:SettingsViewModel.kt$SettingsViewModel$HapticType.HEAVY_CLICK -&gt; VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)</ID>
@@ -1105,8 +1041,8 @@
     <ID>MaxLineLength:SettingsViewModel.kt$SettingsViewModel$val actualBackend = daexService.initContext(modelPath, targetBackend, _isSpeculativeDecodingEnabled.value)</ID>
     <ID>MaxLineLength:SettingsViewModel.kt$SettingsViewModel$val vibrator = targetContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator</ID>
     <ID>MaxLineLength:Sidebar.kt$.</ID>
-    <ID>MaxLineLength:Sidebar.kt$BasicText("Delete Session", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))</ID>
     <ID>MaxLineLength:Sidebar.kt$BasicText("Pin (Coming Soon)", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onSurface.copy(alpha=0.5f)))</ID>
+    <ID>MaxLineLength:Sidebar.kt$BasicText("delete conversation", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))</ID>
     <ID>MaxLineLength:Sidebar.kt$color = if (isSelected) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.7f)</ID>
     <ID>MaxLineLength:TtsViewModel.kt$TtsViewModel$private suspend</ID>
     <ID>MaxLineLength:TtsViewModel.kt$TtsViewModel$val status = awaitKokoroDownload(existing.requestId) { percent -&gt; _ttsDownloadProgress.value = percent }</ID>
@@ -1138,7 +1074,6 @@
     <ID>MaximumLineLength:KokoroTtsService.kt$KokoroTtsService$ </ID>
     <ID>MaximumLineLength:LandingScreen.kt$ </ID>
     <ID>MaximumLineLength:MemoryEditorModal.kt$ </ID>
-    <ID>MaximumLineLength:MessageLine.kt$ </ID>
     <ID>MaximumLineLength:ModelBank.kt$ModelBank$ </ID>
     <ID>MaximumLineLength:ModelDownloadService.kt$ModelDownloadService$ </ID>
     <ID>MaximumLineLength:ModelManager.kt$ModelManager$ </ID>
@@ -1181,7 +1116,6 @@
     <ID>NoConsecutiveBlankLines:SettingsScreen.kt$ </ID>
     <ID>NoEmptyFirstLineInMethodBlock:SuggestedPrompts.kt$ </ID>
     <ID>NoMultipleSpaces:ExecutionScreen.kt$ </ID>
-    <ID>NoMultipleSpaces:SettingsScreen.kt$ </ID>
     <ID>NoTrailingSpaces:DaexAnimations.kt$ </ID>
     <ID>NoTrailingSpaces:DaexComponents.kt$ </ID>
     <ID>NoTrailingSpaces:DaexMemory.kt$DaexMemory$ </ID>
@@ -1196,7 +1130,6 @@
     <ID>NoTrailingSpaces:LandingScreen.kt$ </ID>
     <ID>NoTrailingSpaces:MainActivity.kt$MainActivity$ </ID>
     <ID>NoTrailingSpaces:MemoryEditorModal.kt$ </ID>
-    <ID>NoTrailingSpaces:MessageLine.kt$ </ID>
     <ID>NoTrailingSpaces:ModelSelectorModal.kt$ </ID>
     <ID>NoTrailingSpaces:SettingsScreen.kt$ </ID>
     <ID>NoTrailingSpaces:Sidebar.kt$ </ID>
@@ -1261,7 +1194,6 @@
     <ID>ParameterWrapping:DeviceToolSets.kt$LaunchAppTool$@ToolParam(description = "The display name of the application to launch (e.g. 'Spotify', 'YouTube')") appName: String</ID>
     <ID>ParameterWrapping:RecallMemoryTool.kt$RecallMemoryTool$@ToolParam(description = "What to search for, e.g. the topic or question to recall past context about") query: String</ID>
     <ID>PropertyWrapping:MemoryEditorModal.kt$val screenHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) { configuration.screenHeightDp.dp.toPx() }</ID>
-    <ID>PropertyWrapping:SettingsScreen.kt$val pickedColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))</ID>
     <ID>PropertyWrapping:TtsViewModel.kt$TtsViewModel$val status = awaitKokoroDownload(existing.requestId) { percent -&gt; _ttsDownloadProgress.value = percent }</ID>
     <ID>ReturnCount:DaexSkillManager.kt$DaexSkillManagerImpl$override fun loadSkillInstructions(skillName: String): String?</ID>
     <ID>ReturnCount:DaexSkillManager.kt$DaexSkillManagerImpl$private fun parseFrontmatter(text: String): Pair&lt;String, String&gt;?</ID>
@@ -1418,7 +1350,6 @@
     <ID>Wrapping:DaexMessageFtsHelper.kt$DaexMessageFtsHelper$it.step()</ID>
     <ID>Wrapping:ExecutionScreen.kt$(currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) }</ID>
     <ID>Wrapping:ExecutionScreen.kt$;</ID>
-    <ID>Wrapping:ExecutionScreen.kt$it.role == "model"</ID>
     <ID>Wrapping:ExecutionScreen.kt$settingsViewModel.loadModel(it)</ID>
     <ID>Wrapping:GalleryScreen.kt$/* No-op either way: the download proceeds regardless, this only affects whether its progress notification is visible. */</ID>
     <ID>Wrapping:GalleryScreen.kt$;</ID>

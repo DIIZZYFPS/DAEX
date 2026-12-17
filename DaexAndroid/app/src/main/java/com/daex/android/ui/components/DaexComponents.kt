@@ -151,19 +151,14 @@ fun DaexSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     checkedColor: Color = DaexTheme.colors.primary,
-    uncheckedColor: Color = Color(0xFFFFFFFF)
+    uncheckedColor: Color = Color.Unspecified
 ) {
     val thumbOffset by androidx.compose.animation.core.animateDpAsState(
         targetValue = if (checked) 24.dp else 4.dp,
         label = "switch_thumb"
     )
     
-    val isDark = DaexTheme.colors.onBackground == Color(0xFFFFFFFF)
-    val actualUncheckedColor = if (uncheckedColor == Color(0xFFFFFFFF)) {
-        if (isDark) Color(0xFFFFFFFF) else DaexTheme.colors.onSurface.copy(alpha = 0.4f)
-    } else {
-        uncheckedColor
-    }
+    val actualUncheckedColor = if (uncheckedColor == Color.Unspecified) DaexTheme.colors.tones.soft else uncheckedColor
     
     val trackColor = if (checked) checkedColor.copy(alpha = 0.4f) else DaexTheme.colors.onSurface.copy(alpha = 0.15f)
 
@@ -364,7 +359,6 @@ fun EmptyState(
             style = DaexTheme.typography.mono.copy(
                 color = DaexTheme.colors.onSurface.copy(alpha = 0.5f),
                 fontSize = 13.sp,
-                letterSpacing = 0.5.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         )
@@ -394,8 +388,7 @@ fun EmptyState(
                     text = actionLabel,
                     style = DaexTheme.typography.mono.copy(
                         color = DaexTheme.colors.primary,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp
+                        fontSize = 11.sp
                     )
                 )
             }

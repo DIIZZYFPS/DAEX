@@ -23,6 +23,7 @@ import com.daex.android.data.ModelManager
 import com.daex.android.framework.DaexEmbedder
 import com.daex.android.data.DaexRagImpl
 import com.daex.android.ui.theme.DaexAppTheme
+import com.daex.android.ui.theme.DesignTokens
 import com.daex.android.ui.ExecutionScreen
 import com.daex.android.ui.GalleryScreen
 import com.daex.android.ui.SettingsScreen
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.first
 import com.daex.android.ui.LandingScreen
 import com.daex.android.ui.CrashReportModal
@@ -144,17 +144,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             
-            val primaryColor by settingsViewModel.primaryColor.collectAsState()
+            val colorScheme by settingsViewModel.colorScheme.collectAsState()
             val isDarkMode by settingsViewModel.isDarkMode.collectAsState()
 
             val screen = currentScreen
             if (screen == null) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+                Box(modifier = Modifier.fillMaxSize().background(DesignTokens.Surface.void))
                 return@setContent
             }
 
             DaexAppTheme(
-                primaryColor = primaryColor,
+                schemeName = colorScheme,
                 isDark = isDarkMode
             ) {
                 AnimatedContent(

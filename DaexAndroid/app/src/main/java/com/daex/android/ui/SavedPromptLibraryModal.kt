@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,7 +53,7 @@ fun SavedPromptLibraryModal(
                     .background(DaexTheme.colors.background.copy(alpha = 0.95f))
                     .border(
                         width = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.1f),
+                        color = DaexTheme.colors.onBackground.copy(alpha = 0.1f),
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                     )
                     .clickable(enabled = false, onClick = {})
@@ -64,7 +63,7 @@ fun SavedPromptLibraryModal(
                         .padding(top = 12.dp)
                         .size(width = 36.dp, height = 4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f))
+                        .background(DaexTheme.colors.onBackground.copy(alpha = 0.2f))
                         .align(Alignment.CenterHorizontally)
                 )
 
@@ -77,7 +76,7 @@ fun SavedPromptLibraryModal(
                 ) {
                     Column {
                         BasicText(
-                            text = "SAVED PROMPTS",
+                            text = "saved prompts",
                             style = DaexTheme.typography.h2.copy(
                                 color = DaexTheme.colors.primary,
                                 letterSpacing = 2.sp,
@@ -85,9 +84,9 @@ fun SavedPromptLibraryModal(
                             )
                         )
                         BasicText(
-                            text = "Pinned messages, ready to reuse",
+                            text = "pinned messages, ready to reuse",
                             style = DaexTheme.typography.mono.copy(
-                                color = Color.White.copy(alpha = 0.4f),
+                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                 fontSize = 11.sp
                             )
                         )
@@ -100,9 +99,9 @@ fun SavedPromptLibraryModal(
                         contentAlignment = Alignment.Center
                     ) {
                         BasicText(
-                            text = "No pinned messages yet.\nTap \"PIN\" on any message to save it here.",
+                            text = "No pinned messages yet.\nTap \"pin\" on any message to save it here.",
                             style = DaexTheme.typography.mono.copy(
-                                color = Color.White.copy(alpha = 0.4f),
+                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         )
@@ -119,8 +118,8 @@ fun SavedPromptLibraryModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.02f))
-                                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
+                                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -133,18 +132,17 @@ fun SavedPromptLibraryModal(
                                             .padding(14.dp)
                                     ) {
                                         BasicText(
-                                            text = if (msg.role == "user") "YOU" else "ICARUS",
+                                            text = if (msg.role == "user") "you" else "ICARUS",
                                             style = DaexTheme.typography.mono.copy(
                                                 color = DaexTheme.colors.primary.copy(alpha = 0.6f),
-                                                fontSize = 9.sp,
-                                                letterSpacing = 1.sp
+                                                fontSize = 9.sp
                                             )
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         BasicText(
                                             text = msg.content,
                                             style = DaexTheme.typography.body2.copy(
-                                                color = Color.White.copy(alpha = 0.85f)
+                                                color = DaexTheme.colors.onBackground.copy(alpha = 0.85f)
                                             ),
                                             maxLines = 3,
                                             overflow = TextOverflow.Ellipsis
@@ -162,11 +160,10 @@ fun SavedPromptLibraryModal(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         BasicText(
-                                            text = "UNPIN",
+                                            text = "unpin",
                                             style = DaexTheme.typography.mono.copy(
                                                 color = DaexTheme.colors.error,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontSize = 9.sp
                                             )
                                         )
                                     }

@@ -1,6 +1,12 @@
 # DAEX Agent Overhaul Roadmap
 
 ## IMPORTANT: Do First
+- [ ] **Fresh installs can't load Gemma 4 E2B (LiteRT-LM too old for the new model file)** — found 2026-12-16
+  - Cause: `ModelBank.kt` downloads from Hugging Face `resolve/main`, and on 2026-12-14 commit `ee5aff3c` replaced `gemma-4-E2B-it.litertlm` with an externalized-weights build (2,588,147,712 → 2,481,831,936 bytes). LiteRT-LM 0.13.1 only accepts that on GPU, so CPU fails with `INVALID_ARGUMENT: Weights section offset is only supported for GPU backend`. Old installs keep the pre-Dec-14 file and still work.
+  - Upstream: CPU support landed in LiteRT-LM v0.14.0 (`0daf028f`). The builder marks external-weight files as needing runtime ≥ 0.19.0, since older runtimes can crash on GPU loading them (`1d378fca`, b/570763900), so a GPU fallback on 0.13.1 is not a fix.
+  - [ ] Bump `litertlm-android` from 0.13.1 to ≥ 0.19.0 (Maven latest is 0.20.1) and adapt `DaexService.kt` to any API changes; verify CPU and GPU on device.
+  - [ ] Pin model download URLs to a Hugging Face revision instead of `main`, and update `size` in `ModelBank.kt` to match.
+  - [ ] UX: the backend menu in `ExecutionScreen.kt` only opens when the model is READY, so after a failed load there's no way to switch backend. Allow it in the ERROR state.
 - [x] **Audio & VAD Simplification**
   - [x] Remove experimental barge-in code, `smoothedTtsRms` envelope follower, and dynamic echo thresholds from `AudioRecorder.kt` and `DaexInferenceViewModel.kt`.
   - [x] Revert VAD to use static `speechThreshold` and `silenceThreshold` to fix model deafness and improve baseline listening sensitivity.

@@ -33,7 +33,7 @@ class MessageLineTest {
                 MessageLine(message = message(), isSpeaking = false, onSpeak = {})
             }
         }
-        composeRule.onNodeWithText("▶ LISTEN").assertExists()
+        composeRule.onNodeWithText("listen").assertExists()
     }
 
     @Test
@@ -43,7 +43,7 @@ class MessageLineTest {
                 MessageLine(message = message(), isSpeaking = true, onSpeak = {})
             }
         }
-        composeRule.onNodeWithText("■ STOP").assertExists()
+        composeRule.onNodeWithText("stop").assertExists()
     }
 
     @Test
@@ -55,7 +55,7 @@ class MessageLineTest {
             }
         }
 
-        composeRule.onNodeWithText("▶ LISTEN").performClick()
+        composeRule.onNodeWithText("listen").performClick()
 
         assert(speakClicked) { "Expected onSpeak to have been invoked" }
     }
@@ -67,7 +67,7 @@ class MessageLineTest {
                 MessageLine(message = message(isPinned = true), onTogglePin = {})
             }
         }
-        composeRule.onNodeWithText("◆ PINNED").assertExists()
+        composeRule.onNodeWithText("pinned").assertExists()
     }
 
     @Test
@@ -79,7 +79,7 @@ class MessageLineTest {
             }
         }
 
-        composeRule.onNodeWithText("◇ PIN").performClick()
+        composeRule.onNodeWithText("pin").performClick()
 
         assert(toggled) { "Expected onTogglePin to have been invoked" }
     }
@@ -92,7 +92,45 @@ class MessageLineTest {
             }
         }
 
-        composeRule.onNodeWithText("▶ LISTEN").assertDoesNotExist()
-        composeRule.onNodeWithText("◇ PIN").assertDoesNotExist()
+        composeRule.onNodeWithText("listen").assertDoesNotExist()
+        composeRule.onNodeWithText("pin").assertDoesNotExist()
+    }
+
+    @Test
+    fun `work line text drops the marker and dots and lowercases legacy caps`() {
+        org.junit.Assert.assertEquals("reading battery status", workLineText("[SYSTEM_LOG]: reading battery status..."))
+        org.junit.Assert.assertEquals("global memory curated", workLineText("[SYSTEM_LOG]: GLOBAL MEMORY CURATED"))
+        org.junit.Assert.assertEquals("opening Spotify", workLineText("[SYSTEM_LOG]: opening Spotify..."))
+        assert(isWorkLineInProgress("[SYSTEM_LOG]: reading the time..."))
+        assert(!isWorkLineInProgress("[SYSTEM_LOG]: reading the time"))
+    }
+
+    @Test
+    fun `consecutive work lines show the latest and expand to every step`() {
+        val steps = listOf(
+            Message(id = "l1", role = "system", content = "[SYSTEM_LOG]: reading the time"),
+            Message(id = "l2", role = "system", content = "[SYSTEM_LOG]: reading battery status")
+        )
+        composeRule.setContent { DaexAppTheme { WorkLines(steps) } }
+
+        composeRule.onNodeWithText("reading battery status").assertExists()
+        composeRule.onNodeWithText("reading the time").assertDoesNotExist()
+
+        composeRule.onNodeWithText("reading battery status").performClick()
+        composeRule.onNodeWithText("reading the time").assertExists()
+    }
+
+    @Test
+    fun `speakers are labelled you and ICARUS`() {
+        composeRule.setContent {
+            DaexAppTheme {
+                androidx.compose.foundation.layout.Column {
+                    MessageLine(message = Message(id = "u1", role = "user", content = "hi"))
+                    MessageLine(message = message())
+                }
+            }
+        }
+        composeRule.onNodeWithText("you").assertExists()
+        composeRule.onNodeWithText("ICARUS").assertExists()
     }
 }

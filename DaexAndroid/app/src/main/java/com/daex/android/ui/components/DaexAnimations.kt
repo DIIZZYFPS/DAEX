@@ -114,102 +114,53 @@ private data class BladeData(
     val color: Color
 )
 
+/**
+ * A quiet braille-style spinner, like the TUI's live line: a short trail of lit dots walks
+ * around a 2x4 dot cell. Lit dots use the scheme's brightest ramp tone, the trail fades through
+ * the middle tones (the ramp is reversed in light mode, so this reads as ink there).
+ */
 @Composable
 fun DaexLoader(
     size: Dp = 40.dp
 ) {
-    val colors = DaexTheme.colors
-    val infiniteTransition = rememberInfiniteTransition(label = "loader_transition")
-    
-    val ring1Rotation by infiniteTransition.animateFloat(
+    val ramp = DaexTheme.colors.ramp
+    val transition = rememberInfiniteTransition(label = "loader_transition")
+    val phase by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = LOADER_PATH.size.toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearEasing),
+            animation = tween(durationMillis = 960, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "ring1_rotation"
-    )
-    
-    val ring2Rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = -360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ring2_rotation"
-    )
-    
-    val coreOpacity by infiniteTransition.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "core_opacity"
+        label = "loader_phase"
     )
 
     Canvas(modifier = Modifier.size(size)) {
-        val cx = this.size.width / 2
-        val cy = this.size.height / 2
-        val canvasSize = this.size.width
-        
-        // Core
-        drawCircle(
-            color = colors.primary.copy(alpha = coreOpacity),
-            radius = canvasSize * 0.08f,
-            center = Offset(cx, cy)
-        )
-        
-        // Ring 1
-        withTransform({
-            rotate(ring1Rotation, Offset(cx, cy))
-        }) {
-            drawCircle(
-                color = colors.primary,
-                radius = canvasSize * 0.18f,
-                center = Offset(cx, cy),
-                style = Stroke(
-                    width = canvasSize * 0.02f,
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                        intervals = floatArrayOf(
-                            canvasSize * 0.18f * 0.6f,
-                            canvasSize * 0.18f * 2.4f,
-                            canvasSize * 0.18f * 1.2f,
-                            canvasSize * 0.18f * 3f
-                        ),
-                        phase = 0f
-                    )
-                )
-            )
-        }
-        
-        // Ring 2
-        withTransform({
-            rotate(ring2Rotation, Offset(cx, cy))
-        }) {
-            drawCircle(
-                color = colors.primary.copy(alpha = 0.4f),
-                radius = canvasSize * 0.26f,
-                center = Offset(cx, cy),
-                style = Stroke(
-                    width = canvasSize * 0.015f,
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                        intervals = floatArrayOf(
-                            canvasSize * 0.26f * 1.2f,
-                            canvasSize * 0.26f * 2.4f,
-                            canvasSize * 0.26f * 0.6f,
-                            canvasSize * 0.26f * 1.5f
-                        ),
-                        phase = 0f
-                    )
-                )
-            )
+        val cell = this.size.minDimension
+        val gapX = cell * LOADER_GAP_X
+        val gapY = cell * LOADER_GAP_Y
+        val r = cell * LOADER_DOT_RADIUS
+        val ox = this.size.width / 2 - gapX / 2
+        val oy = this.size.height / 2 - gapY * 1.5f
+        val head = phase.toInt()
+        LOADER_PATH.forEachIndexed { i, (col, row) ->
+            val behind = ((head - i) % LOADER_PATH.size + LOADER_PATH.size) % LOADER_PATH.size
+            // the head in the brightest tone, its trail through the middle tones, the rest faint
+            val tone = (ramp.size - 1 - behind).coerceAtLeast(1)
+            val base = ramp.getOrElse(tone) { Color.Gray }
+            val color = if (behind >= ramp.size - 1) base.copy(alpha = LOADER_REST_ALPHA) else base
+            drawCircle(color = color, radius = r, center = Offset(ox + col * gapX, oy + row * gapY))
         }
     }
 }
+
+private const val LOADER_GAP_X = 0.30f
+private const val LOADER_GAP_Y = 0.20f
+private const val LOADER_DOT_RADIUS = 0.065f
+private const val LOADER_REST_ALPHA = 0.35f
+
+/** The 2x4 braille cell, walked clockwise: (column, row). */
+private val LOADER_PATH = listOf(0 to 0, 1 to 0, 1 to 1, 1 to 2, 1 to 3, 0 to 3, 0 to 2, 0 to 1)
 
 /**
  * The workspace's ambient background aura, reusable outside ExecutionScreen (e.g. onboarding).

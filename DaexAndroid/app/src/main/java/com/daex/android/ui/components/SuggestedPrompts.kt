@@ -49,7 +49,7 @@ fun SuggestedPrompts(
         Spacer(modifier = Modifier.height(8.dp))
         
         BasicText(
-            text = "Icarus is ready. Execute with precision.",
+            text = "ICARUS is ready",
             style = DaexTheme.typography.body1.copy(
                 color = DaexTheme.colors.onBackground.copy(alpha = 0.5f),
                 textAlign = TextAlign.Center,

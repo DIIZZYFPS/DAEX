@@ -1,8 +1,6 @@
 package com.daex.android.data
 
 import android.content.Context
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,7 +14,22 @@ class DaexPreferences(private val context: Context) {
 
     companion object {
         val IS_DARK_MODE = booleanPreferencesKey("is_dark_mode")
+
+        // Legacy: the accent colour before design-token schemes. Read once to migrate.
         val PRIMARY_COLOR = intPreferencesKey("primary_color")
+        val COLOR_SCHEME = stringPreferencesKey("color_scheme")
+
+        /**
+         * Maps an accent saved by older versions (6 fixed colours plus a picker) to the nearest
+         * tokens.json scheme, so existing users stay close to their look. Others get the default.
+         */
+        fun legacySchemeFor(argb: Int?): String = when (argb?.let { it or 0xFF000000.toInt() }) {
+            0xFF00FFFF.toInt() -> "oni"
+            0xFFFF003C.toInt() -> "blackwall"
+            0xFFF59E0B.toInt() -> "gold"
+            0xFFEDAEC0.toInt() -> "rose"
+            else -> "ash"
+        }
         val HAS_COMPLETED_LANDING = booleanPreferencesKey("has_completed_landing")
         val IS_REASONING_ENABLED = booleanPreferencesKey("is_reasoning_enabled")
         val LAST_USED_MODEL_ID = stringPreferencesKey("last_used_model_id")
@@ -74,8 +87,9 @@ class DaexPreferences(private val context: Context) {
         preferences[IS_DARK_MODE] ?: true
     }
 
-    val primaryColorFlow: Flow<Int> = context.dataStore.data.map { preferences ->
-        preferences[PRIMARY_COLOR] ?: Color(0xFF00FFFF).toArgb()
+    /** The tokens.json scheme name; falls back to the nearest scheme for a pre-scheme accent. */
+    val colorSchemeFlow: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[COLOR_SCHEME] ?: legacySchemeFor(preferences[PRIMARY_COLOR])
     }
 
     val hasCompletedLandingFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -193,9 +207,9 @@ class DaexPreferences(private val context: Context) {
         }
     }
 
-    suspend fun setPrimaryColor(color: Int) {
+    suspend fun setColorScheme(name: String) {
         context.dataStore.edit { preferences ->
-            preferences[PRIMARY_COLOR] = color
+            preferences[COLOR_SCHEME] = name
         }
     }
 

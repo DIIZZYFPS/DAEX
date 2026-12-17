@@ -62,7 +62,7 @@ fun ModelSelectorModal(
                     .background(DaexTheme.colors.background.copy(alpha = 0.95f))
                     .border(
                         width = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.1f),
+                        color = DaexTheme.colors.onBackground.copy(alpha = 0.1f),
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                     )
                     .clickable(enabled = false, onClick = {})
@@ -72,7 +72,7 @@ fun ModelSelectorModal(
                         .padding(top = 12.dp)
                         .size(width = 36.dp, height = 4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.2f))
+                        .background(DaexTheme.colors.onBackground.copy(alpha = 0.2f))
                         .align(Alignment.CenterHorizontally)
                 )
 
@@ -85,7 +85,7 @@ fun ModelSelectorModal(
                 ) {
                     Column {
                         BasicText(
-                            text = "HOT SWAP",
+                            text = "switch engine",
                             style = DaexTheme.typography.h2.copy(
                                 color = DaexTheme.colors.primary,
                                 letterSpacing = 2.sp,
@@ -93,9 +93,9 @@ fun ModelSelectorModal(
                             )
                         )
                         BasicText(
-                            text = "Switch between downloaded engines",
+                            text = "switch between downloaded engines",
                             style = DaexTheme.typography.mono.copy(
-                                color = Color.White.copy(alpha = 0.4f),
+                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                                 fontSize = 11.sp
                             )
                         )
@@ -108,8 +108,8 @@ fun ModelSelectorModal(
                         contentAlignment = Alignment.Center
                     ) {
                         BasicText(
-                            text = "No models downloaded yet.",
-                            style = DaexTheme.typography.mono.copy(color = Color.White.copy(alpha = 0.4f))
+                            text = "no engines downloaded yet",
+                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onBackground.copy(alpha = 0.4f))
                         )
                     }
                 } else {
@@ -124,8 +124,8 @@ fun ModelSelectorModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.White.copy(alpha = 0.03f))
-                                    .border(0.5.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.03f))
+                                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -147,7 +147,7 @@ fun ModelSelectorModal(
                                         Spacer(modifier = Modifier.width(12.dp))
                                         BasicText(
                                             text = model.name,
-                                            style = DaexTheme.typography.body1.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                                            style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onBackground, fontWeight = FontWeight.Bold)
                                         )
                                     }
                                     
@@ -163,11 +163,10 @@ fun ModelSelectorModal(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             BasicText(
-                                                text = "DELETE",
+                                                text = "delete",
                                                 style = DaexTheme.typography.mono.copy(
                                                     color = DaexTheme.colors.error,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontSize = 10.sp
                                                 )
                                             )
                                         }
@@ -191,10 +190,9 @@ fun ModelSelectorModal(
                     contentAlignment = Alignment.Center
                 ) {
                     BasicText(
-                        text = "BROWSE MARKETPLACE →",
+                        text = "more engines →",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.primary,
-                            fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
                     )

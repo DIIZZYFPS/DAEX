@@ -567,7 +567,7 @@ class ChatViewModel(
                                     val logMsg = Message(
                                         id = logMsgId,
                                         role = "system",
-                                        content = "[SYSTEM_LOG]: ${status.uppercase()}"
+                                        content = "[SYSTEM_LOG]: $status"
                                     )
                                     _messages.value = _messages.value + logMsg
                                     viewModelScope.launch {
@@ -621,7 +621,7 @@ class ChatViewModel(
                             var logMsg = Message(
                                 id = logMsgId,
                                 role = "system",
-                                content = "[SYSTEM_LOG]: CURATING GLOBAL MEMORY..."
+                                content = "[SYSTEM_LOG]: updating memory..."
                             )
                             _messages.value = _messages.value + logMsg
                             daexMemory?.saveMessage(convId, logMsg)
@@ -630,14 +630,14 @@ class ChatViewModel(
                                 val recentMsgs = daexMemory?.getRecentHistory(convId, limit = 20) ?: emptyList()
                                 val curationResult = daexCoreMemory.compactMemory(recentMsgs, daexService)
                                 logMsg = logMsg.copy(content = if (curationResult.learnedBullets.isNotEmpty()) {
-                                    "[SYSTEM_LOG]: MEMORY UPDATED — learned: " + curationResult.learnedBullets.joinToString("; ")
+                                    "[SYSTEM_LOG]: learned: " + curationResult.learnedBullets.joinToString("; ")
                                 } else {
-                                    "[SYSTEM_LOG]: GLOBAL MEMORY CURATED"
+                                    "[SYSTEM_LOG]: memory checked, nothing new"
                                 })
                                 generateSuggestedPrompts()
                             } catch (e: Exception) {
                                 android.util.Log.e("ChatViewModel", "Memory curation failed", e)
-                                logMsg = logMsg.copy(content = "[SYSTEM_LOG]: GLOBAL MEMORY CURATION FAILED")
+                                logMsg = logMsg.copy(content = "[SYSTEM_LOG]: could not update memory")
                             } finally {
                                 val updatedMsgs = _messages.value.toMutableList()
                                 val logIdx = updatedMsgs.indexOfFirst { it.id == logMsgId }
@@ -1146,7 +1146,7 @@ class ChatViewModel(
         var logMsg = Message(
             id = logMsgId,
             role = "system",
-            content = "[SYSTEM_LOG]: COMPACTING HISTORICAL CONTEXT..."
+            content = "[SYSTEM_LOG]: summarising earlier turns..."
         )
         _messages.value = _messages.value + logMsg
         daexMemory?.saveMessage(convId, logMsg)
@@ -1191,9 +1191,9 @@ class ChatViewModel(
         val newTokens = estimateTokens(summary)
         val savedTokens = (middleTokens - newTokens).coerceAtLeast(0)
         val logContent = if (isSuccess) {
-            "[SYSTEM_LOG]: CONTEXT COMPACTED (Saved $savedTokens tokens)"
+            "[SYSTEM_LOG]: summarised earlier turns, saved $savedTokens tokens"
         } else {
-            "[SYSTEM_LOG]: CONTEXT COMPACTED WITH FALLBACK (Saved $savedTokens tokens)"
+            "[SYSTEM_LOG]: summarised earlier turns roughly, saved $savedTokens tokens"
         }
         logMsg = logMsg.copy(content = logContent)
         val updatedMsgs = _messages.value.toMutableList()
@@ -1228,7 +1228,7 @@ class ChatViewModel(
             if (!daexService.isLoaded() || _isGenerating.value) return@launch
 
             try {
-                android.util.Log.d("ChatSuggestions", "Generating personalized suggestions...")
+                android.util.Log.d("ChatSuggestions", "thinking of suggestions")
 
                 val convId = _currentConversationId.value ?: _conversations.value.firstOrNull()?.id
                 val recentHistory = if (convId != null) {

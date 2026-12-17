@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +54,10 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.ui.draw.alpha
 import com.daex.android.ui.components.*
 import com.daex.android.framework.BackendType
+import com.daex.android.framework.Message
+import com.daex.android.ui.icarus.ICARUS_DOT_DP
+import com.daex.android.ui.icarus.IcarusMood
+import com.daex.android.ui.icarus.rememberIcarusArt
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,7 +75,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-fun TelemetryTicker(systemState: String, textColor: Color) {
+fun TelemetryTicker(systemState: String) {
     AnimatedContent(
         targetState = systemState,
         transitionSpec = {
@@ -81,11 +86,10 @@ fun TelemetryTicker(systemState: String, textColor: Color) {
         label = "telemetry_ticker"
     ) { stateText ->
         BasicText(
-            text = stateText.uppercase(),
+            text = stateText,
             style = DaexTheme.typography.mono.copy(
-                color = textColor.copy(alpha = 0.6f),
-                fontSize = 11.sp,
-                letterSpacing = 2.sp
+                color = DaexTheme.colors.tones.dim,
+                fontSize = 11.sp
             ),
             modifier = Modifier.padding(horizontal = 24.dp)
         )
@@ -211,8 +215,7 @@ fun ExecutionScreen(
     val auraColor by animateColorAsState(
         targetValue = when {
             modelStatus == ModelStatus.ERROR -> DaexTheme.colors.error
-            isModelThinking -> Color(0xFF6366F1)
-            isGenerating -> Color(0xFFA855F7)
+            isModelThinking || isGenerating -> DaexTheme.colors.icarus
             modelStatus == ModelStatus.LOADING || modelStatus == ModelStatus.DOWNLOADING || isReflecting || isVectorizing -> DaexTheme.colors.warning
             else -> DaexTheme.colors.primary
         },
@@ -276,8 +279,8 @@ fun ExecutionScreen(
 
     val liveAuraColor by animateColorAsState(
         targetValue = when (voiceState) {
-            VoiceState.SPEAKING   -> Color(0xFF06B6D4)
-            VoiceState.PROCESSING -> Color(0xFF6366F1)
+            VoiceState.SPEAKING   -> DaexTheme.colors.icarus
+            VoiceState.PROCESSING -> DaexTheme.colors.ramp[1]
             VoiceState.LISTENING  -> DaexTheme.colors.primary
             else                  -> DaexTheme.colors.primary
         },
@@ -345,11 +348,11 @@ fun ExecutionScreen(
     val isModelReady = modelStatus == ModelStatus.READY
 
     val statusBadgeText = when {
-        isVectorizing -> "Vectorizing..."
-        isReflecting -> "Compacting..."
+        isVectorizing -> "indexing"
+        isReflecting -> "summarising earlier turns"
         isGenerating && tokenSpeed > 0 -> "$tokenSpeed tok/s"
-        isGenerating -> "Generating..."
-        modelStatus == ModelStatus.LOADING -> "Loading..."
+        isGenerating -> "thinking"
+        modelStatus == ModelStatus.LOADING -> "loading"
         modelStatus == ModelStatus.DOWNLOADING -> "$downloadProgress%"
         else -> hardwareState
     }
@@ -360,13 +363,39 @@ fun ExecutionScreen(
         ModelStatus.READY -> when {
             isVectorizing -> DaexTheme.colors.warning
             isReflecting -> DaexTheme.colors.warning
-            isGenerating -> Color(0xFFA855F7)
+            isGenerating -> DaexTheme.colors.icarus
             else -> DaexTheme.colors.success
         }
         else -> DaexTheme.colors.warning
     }
 
     val primaryColorVal = DaexTheme.colors.primary
+
+    // Icarus falls behind the conversation (debug builds, which carry maps.png). He is the aura:
+    // he works when the model works, burns on errors and while summarising, and speech ripples
+    // through him. Off with the ambient aura setting.
+    val icarus = rememberIcarusArt(running = isAuraEnabled)
+    val icarusMood = IcarusMood(
+        working = isGenerating || isModelThinking || isReflecting || isVectorizing,
+        burn = when {
+            modelStatus == ModelStatus.ERROR -> 0.9f
+            isReflecting -> 0.6f
+            else -> 0f
+        },
+        voice = isVoiceSessionActive && voiceState == VoiceState.SPEAKING
+    )
+    SideEffect { icarus?.mood = icarusMood }
+    val icarusAlpha by animateFloatAsState(
+        targetValue = when {
+            isVoiceSessionActive -> 0.9f
+            messages.isEmpty() -> 0.55f
+            else -> 0.3f
+        },
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "IcarusAlpha"
+    )
+    val icarusRamp = DaexTheme.colors.ramp
+    val icarusBurn = DaexTheme.colors.burn
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -422,6 +451,11 @@ fun ExecutionScreen(
                             center = leftCenter,
                             radius = leftRadius
                         )
+                    }
+
+                    if (isAuraEnabled && icarus != null) {
+                        icarus.frame.longValue // redraw every frame without recomposing
+                        icarus.draw(this, icarusRamp, icarusBurn, icarusAlpha, ICARUS_DOT_DP.dp.toPx())
                     }
 
                     if (liveOverlayAlpha > 0f) {
@@ -501,11 +535,10 @@ fun ExecutionScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicText(
-                            text = (currentModel?.name ?: "SELECT ENGINE").uppercase(),
+                            text = currentModel?.name ?: "select engine",
                             style = DaexTheme.typography.mono.copy(
                                 color = DaexTheme.colors.primary.copy(alpha = if (currentModel != null) 0.6f else 0.4f),
-                                fontSize = 8.sp,
-                                letterSpacing = 1.sp
+                                fontSize = 8.sp
                             )
                         )
                         val canChangeModel = !isGenerating && !isReflecting && !isVectorizing
@@ -593,7 +626,7 @@ fun ExecutionScreen(
                                         ) {
                                             Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else Color.Transparent))
                                             Spacer(modifier = Modifier.width(10.dp))
-                                            BasicText(text = "CPU Backend", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))
+                                            BasicText(text = "CPU", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))
                                         }
                                     }
                                     if (currentModel == null || currentModel!!.supportedBackends.contains(BackendType.GPU)) {
@@ -610,7 +643,7 @@ fun ExecutionScreen(
                                         ) {
                                             Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else Color.Transparent))
                                             Spacer(modifier = Modifier.width(10.dp))
-                                            BasicText(text = "GPU Offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))
+                                            BasicText(text = "GPU offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))
                                         }
                                     }
                                     if (currentModel == null || currentModel!!.supportedBackends.contains(BackendType.NPU)) {
@@ -627,7 +660,7 @@ fun ExecutionScreen(
                                         ) {
                                             Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else Color.Transparent))
                                             Spacer(modifier = Modifier.width(10.dp))
-                                            BasicText(text = "NPU Acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))
+                                            BasicText(text = "NPU acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))
                                         }
                                     }
                                 }
@@ -649,7 +682,7 @@ fun ExecutionScreen(
                         ModelStatus.DOWNLOADING -> {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = DaexTheme.colors.warning)
-                                BasicText(text = "Downloading model... $downloadProgress%", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
+                                BasicText(text = "downloading model, $downloadProgress%", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(DaexTheme.colors.warning.copy(alpha = 0.15f))) {
@@ -659,18 +692,18 @@ fun ExecutionScreen(
                         ModelStatus.LOADING -> {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 DaexLoader(size = 16.dp)
-                                BasicText(text = "Loading engine into memory...", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
+                                BasicText(text = "loading the engine", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
                             }
                         }
                         ModelStatus.ERROR -> {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                BasicText(text = errorMessage ?: "Model error", modifier = Modifier.weight(1f), style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.error, fontSize = 12.sp))
-                                BasicText(text = "RETRY", modifier = Modifier.clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp))
+                                BasicText(text = errorMessage ?: "model error", modifier = Modifier.weight(1f), style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.error, fontSize = 12.sp))
+                                BasicText(text = "retry", modifier = Modifier.clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontSize = 12.sp))
                             }
                         }
                         else -> {
                             Box(modifier = Modifier.fillMaxWidth().clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, contentAlignment = Alignment.Center) {
-                                BasicText(text = "Model not loaded — tap to initialize", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
+                                BasicText(text = "engine not loaded, tap to load", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
                             }
                         }
                     }
@@ -692,14 +725,34 @@ fun ExecutionScreen(
                             }
                         )
                     } else {
-                        val visibleMessages = messages.filter { !it.content.startsWith("[CONTEXT COMPACTION]:") }
+                        val visibleMessages = messages.filter { !it.content.startsWith(COMPACTION_PREFIX) }
+                        val lastModelId = visibleMessages.lastOrNull { it.role == "model" }?.id
+                        // Consecutive work lines (tool steps, memory, compaction) collapse into one
+                        // expandable line, like the TUI's single live line.
+                        val rows = remember(visibleMessages) {
+                            val grouped = mutableListOf<List<Message>>()
+                            for (m in visibleMessages) {
+                                val last = grouped.lastOrNull()
+                                if (m.role == "system" && last != null && last.first().role == "system") {
+                                    grouped[grouped.lastIndex] = last + m
+                                } else {
+                                    grouped += listOf(m)
+                                }
+                            }
+                            grouped
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 120.dp, top = 16.dp)
                         ) {
-                            itemsIndexed(visibleMessages) { index, msg ->
-                                val isLastModel = msg.role == "model" && visibleMessages.subList(index + 1, visibleMessages.size).none { it.role == "model" }
+                            items(rows) { group ->
+                                val msg = group.first()
+                                if (msg.role == "system") {
+                                    WorkLines(group)
+                                    return@items
+                                }
+                                val isLastModel = msg.id == lastModelId
                                 MessageLine(
                                     message = msg,
                                     isLastModel = isLastModel,
@@ -729,13 +782,13 @@ fun ExecutionScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             // DIIZZY: Replaced Crossfade with the Ephemeral Telemetry Ticker
                             val telemetryState = when (voiceState) {
-                                VoiceState.SPEAKING   -> "Streaming audio..."
-                                VoiceState.PROCESSING -> "Inferring tokens..."
-                                VoiceState.LISTENING  -> "Awaiting audio input..."
-                                else                  -> "Initializing pipeline..."
+                                VoiceState.SPEAKING   -> "speaking"
+                                VoiceState.PROCESSING -> "thinking"
+                                VoiceState.LISTENING  -> "listening"
+                                else                  -> "starting"
                             }
                             
-                            TelemetryTicker(systemState = telemetryState, textColor = liveAuraColor)
+                            TelemetryTicker(systemState = telemetryState)
                         }
                     }
                 }
@@ -764,7 +817,7 @@ fun ExecutionScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.4f)))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                BasicText(text = if (isReasoningEnabled) "REASONING" else "FAST", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp, letterSpacing = 1.sp))
+                                BasicText(text = if (isReasoningEnabled) "reasoning" else "fast", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp))
                             }
                         }
                     }
@@ -789,7 +842,7 @@ fun ExecutionScreen(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), color = DaexTheme.colors.warning, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            BasicText(text = "Vectorizing file...", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))
+                            BasicText(text = "indexing file", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))
                         }
                     }
  
@@ -989,11 +1042,11 @@ fun ExecutionScreen(
                                         BasicText(text = "+", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.primary, fontSize = 18.sp))
                                     }
                                     val placeholderText = when {
-                                        !isModelReady -> "Engine not loaded..."
-                                        voiceState == VoiceState.LISTENING -> "Listening to speech..."
-                                        voiceState == VoiceState.PROCESSING -> "Processing speech..."
-                                        isTtsEnabled && !isTtsDownloaded -> "Download TTS engine in settings to start..."
-                                        else -> "Initialize execution with Icarus..."
+                                        !isModelReady -> "engine not loaded"
+                                        voiceState == VoiceState.LISTENING -> "listening"
+                                        voiceState == VoiceState.PROCESSING -> "transcribing"
+                                        isTtsEnabled && !isTtsDownloaded -> "download the voice engine in settings first"
+                                        else -> "ask ICARUS"
                                     }
                                     DaexTextField(
                                         value = inputText,

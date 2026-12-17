@@ -1,7 +1,5 @@
 package com.daex.android.ui.viewmodels
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import com.daex.android.MainDispatcherRule
 import com.daex.android.data.DaexPreferences
 import com.daex.android.domain.Model
@@ -110,15 +108,24 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `setThemeColor updates state and persists`() {
+    fun `setColorScheme updates state and persists`() {
         val prefs = mockk<DaexPreferences>(relaxed = true)
         val (viewModel, _) = viewModel(prefs)
-        val color = Color(0xFF112233)
 
-        viewModel.setThemeColor(color)
+        viewModel.setColorScheme("rose")
 
-        assertEquals(color, viewModel.primaryColor.value)
-        coVerify(exactly = 1) { prefs.setPrimaryColor(color.toArgb()) }
+        assertEquals("rose", viewModel.colorScheme.value)
+        coVerify(exactly = 1) { prefs.setColorScheme("rose") }
+    }
+
+    @Test
+    fun `legacy accent colours map to the nearest scheme`() {
+        assertEquals("oni", DaexPreferences.legacySchemeFor(0xFF00FFFF.toInt()))
+        assertEquals("blackwall", DaexPreferences.legacySchemeFor(0xFFFF003C.toInt()))
+        assertEquals("gold", DaexPreferences.legacySchemeFor(0xFFF59E0B.toInt()))
+        assertEquals("rose", DaexPreferences.legacySchemeFor(0xFFEDAEC0.toInt()))
+        assertEquals("ash", DaexPreferences.legacySchemeFor(0xFFA855F7.toInt()))
+        assertEquals("ash", DaexPreferences.legacySchemeFor(null))
     }
 
     @Test

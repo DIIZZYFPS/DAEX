@@ -101,7 +101,7 @@ fun GalleryScreen(
             Spacer(modifier = Modifier.width(16.dp))
             Column {
                 BasicText(
-                    text = "ENGINE MARKETPLACE",
+                    text = "engines",
                     style = DaexTheme.typography.h1.copy(
                         color = DaexTheme.colors.onBackground,
                         fontSize = 20.sp,
@@ -109,7 +109,7 @@ fun GalleryScreen(
                     )
                 )
                 BasicText(
-                    text = "Browse and deploy localized intelligence",
+                    text = "download and load on-device models",
                     style = DaexTheme.typography.mono.copy(
                         color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                         fontSize = 10.sp
@@ -128,7 +128,7 @@ fun GalleryScreen(
             DaexTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Search engines, providers...",
+                placeholder = "search engines, providers",
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -144,7 +144,7 @@ fun GalleryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
-                        label = "ALL",
+                        label = "all",
                         selected = selectedBackendFilter == null,
                         onClick = { selectedBackendFilter = null }
                     )
@@ -171,19 +171,19 @@ fun GalleryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicText(
-                        text = "SORT:",
+                        text = "sort",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
                             fontSize = 10.sp
                         )
                     )
                     SortChip(
-                        label = "NAME",
+                        label = "name",
                         selected = sortBy == SortOrder.NAME,
                         onClick = { sortBy = SortOrder.NAME }
                     )
                     SortChip(
-                        label = "SIZE",
+                        label = "size",
                         selected = sortBy == SortOrder.SIZE,
                         onClick = { sortBy = SortOrder.SIZE }
                     )
@@ -208,9 +208,9 @@ fun GalleryScreen(
                     ) {
                         EmptyState(
                             icon = { color -> EmptyGalleryIcon(color = color, modifier = Modifier.size(40.dp)) },
-                            title = "No compatible engines found",
-                            subtitle = "Try a different search or filter",
-                            actionLabel = if (hasActiveFilter) "Clear filters" else null,
+                            title = "no compatible engines found",
+                            subtitle = "try a different search or filter",
+                            actionLabel = if (hasActiveFilter) "clear filters" else null,
                             onAction = if (hasActiveFilter) {
                                 { searchQuery = ""; selectedBackendFilter = null }
                             } else null
@@ -247,7 +247,7 @@ private fun ProviderHeader(provider: String) {
             .padding(vertical = 8.dp)
     ) {
         BasicText(
-            text = provider.uppercase(),
+            text = provider,
             style = DaexTheme.typography.h2.copy(
                 color = DaexTheme.colors.primary,
                 fontSize = 14.sp,
@@ -379,11 +379,10 @@ private fun FamilyModelCard(
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             BasicText(
-                                text = "DEPLOYED",
+                                text = "loaded",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.success,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 10.sp
                                 )
                             )
                         }
@@ -393,8 +392,7 @@ private fun FamilyModelCard(
                         text = if (isExpanded) "▲" else "▼",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.primary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 12.sp
                         )
                     )
                 }
@@ -414,11 +412,10 @@ private fun FamilyModelCard(
                 // Size Selector (Only show if multiple sizes exist)
                 if (sizes.size > 1) {
                     BasicText(
-                        text = "SELECT MODEL SIZE:",
+                        text = "model size",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.onSurface.copy(alpha = 0.3f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 9.sp
                         )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -460,14 +457,13 @@ private fun FamilyModelCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     BasicText(
                         text = when {
-                            !hasEnoughRAM -> "INCOMPATIBLE WITH HARDWARE"
-                            !hasEnoughStorage -> "NOT ENOUGH FREE STORAGE — FREE UP ${modelManager.formatBytes(storageShortfall).uppercase()}"
-                            else -> "COMPATIBLE WITH THIS DEVICE"
+                            !hasEnoughRAM -> "not compatible with this device"
+                            !hasEnoughStorage -> "not enough free storage, free up ${modelManager.formatBytes(storageShortfall)}"
+                            else -> "compatible with this device"
                         },
                         style = DaexTheme.typography.mono.copy(
                             color = if (canDownload) DaexTheme.colors.success.copy(alpha = 0.6f) else Color.Red.copy(alpha = 0.6f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 9.sp
                         )
                     )
                 }
@@ -476,11 +472,10 @@ private fun FamilyModelCard(
                 if (sizeVariants.size > 1) {
                     Spacer(modifier = Modifier.height(16.dp))
                     BasicText(
-                        text = "TARGET HARDWARE BUILD:",
+                        text = "hardware build",
                         style = DaexTheme.typography.mono.copy(
                             color = DaexTheme.colors.onSurface.copy(alpha = 0.3f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 9.sp
                         )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -508,7 +503,7 @@ private fun FamilyModelCard(
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MarketTag(label = modelManager.formatBytes(activeModel.size))
-                        MarketTag(label = "${modelManager.formatBytes(activeModel.requiredRAM)} RAM Req.")
+                        MarketTag(label = "${modelManager.formatBytes(activeModel.requiredRAM)} RAM needed")
                     }
 
                     if (isThisDownloading) {
@@ -516,8 +511,7 @@ private fun FamilyModelCard(
                             text = "$downloadProgress%",
                             style = DaexTheme.typography.mono.copy(
                                 color = DaexTheme.colors.primary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 14.sp
                             )
                         )
                     } else if (!isDownloaded) {
@@ -536,10 +530,9 @@ private fun FamilyModelCard(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             BasicText(
-                                text = "DOWNLOAD",
+                                text = "download",
                                 style = DaexTheme.typography.mono.copy(
                                     color = if (canDownload) DaexTheme.colors.onPrimary else DaexTheme.colors.onSurface.copy(alpha = 0.2f),
-                                    fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp
                                 )
                             )
@@ -553,10 +546,9 @@ private fun FamilyModelCard(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             BasicText(
-                                text = if (isCurrent) "RE-INITIALIZE" else "DEPLOY",
+                                text = if (isCurrent) "reload" else "load",
                                 style = DaexTheme.typography.mono.copy(
                                     color = if (isOtherDownloadInFlight) DaexTheme.colors.primary.copy(alpha = 0.3f) else DaexTheme.colors.primary,
-                                    fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp
                                 )
                             )
@@ -608,8 +600,7 @@ private fun SizeSelectChip(
             text = label,
             style = DaexTheme.typography.mono.copy(
                 color = if (selected) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.6f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 10.sp
             )
         )
     }
@@ -634,11 +625,10 @@ private fun VariantSelectChip(
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         BasicText(
-            text = label.uppercase(),
+            text = label,
             style = DaexTheme.typography.mono.copy(
                 color = if (selected) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.6f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 9.sp
             )
         )
     }
@@ -666,8 +656,7 @@ private fun FilterChip(
             text = label,
             style = DaexTheme.typography.mono.copy(
                 color = if (selected) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 9.sp
             )
         )
     }
@@ -683,8 +672,7 @@ private fun SortChip(
         text = label,
         style = DaexTheme.typography.mono.copy(
             color = if (selected) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.3f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 10.sp
         ),
         modifier = Modifier
             .clickable { onClick() }

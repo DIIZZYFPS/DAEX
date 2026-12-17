@@ -146,7 +146,7 @@ fun MemoryEditorModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicText(
-                        text = "Global Core Memory",
+                        text = "memory",
                         style = DaexTheme.typography.h2.copy(
                             color = DaexTheme.colors.onBackground,
                             letterSpacing = 1.sp
@@ -204,7 +204,7 @@ fun MemoryEditorModal(
                     backgroundColor = DaexTheme.colors.primary
                 ) {
                     BasicText(
-                        text = "SAVE MEMORY",
+                        text = "save",
                         style = DaexTheme.typography.body1.copy(
                             color = DaexTheme.colors.onPrimary,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

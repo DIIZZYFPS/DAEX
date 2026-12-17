@@ -113,7 +113,7 @@ fun Sidebar(
                 Spacer(modifier = Modifier.height(32.dp))
 
                 // Menu Items
-                SidebarItem(label = "New Session", icon = "+") {
+                SidebarItem(label = "new conversation", icon = "+") {
                     onNewConversation()
                     onClose()
                 }
@@ -141,7 +141,7 @@ fun Sidebar(
                     )
                     if (searchQuery.isEmpty()) {
                         BasicText(
-                            text = "Search conversations...",
+                            text = "search conversations",
                             style = DaexTheme.typography.body2.copy(
                                 color = DaexTheme.colors.onSurface.copy(alpha = 0.3f),
                                 fontSize = 13.sp
@@ -153,18 +153,17 @@ fun Sidebar(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 BasicText(
-                    text = if (searchResults != null) "SEARCH RESULTS" else "RECENT EXECUTIONS",
+                    text = if (searchResults != null) "search results" else "recent",
                     style = DaexTheme.typography.mono.copy(
                         color = DaexTheme.colors.onSurface.copy(alpha = 0.3f),
-                        fontSize = 10.sp,
-                        letterSpacing = 2.sp
+                        fontSize = 10.sp
                     ),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                 )
 
                 if (searchResults != null && searchResults!!.isEmpty()) {
                     BasicText(
-                        text = "No matching conversations",
+                        text = "no matching conversations",
                         style = DaexTheme.typography.body2.copy(
                             color = DaexTheme.colors.onSurface.copy(alpha = 0.3f),
                             fontSize = 12.sp
@@ -181,9 +180,9 @@ fun Sidebar(
                     ) {
                         EmptyState(
                             icon = { color -> EmptyChatIcon(color = color, modifier = Modifier.size(40.dp)) },
-                            title = "No conversations yet",
-                            subtitle = "Start a session to begin",
-                            actionLabel = "New Session",
+                            title = "no conversations yet",
+                            subtitle = "ask ICARUS something to start one",
+                            actionLabel = "new conversation",
                             onAction = {
                                 onNewConversation()
                                 onClose()
@@ -226,7 +225,7 @@ fun Sidebar(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 BasicText(
-                                    text = conv.modelId.uppercase(),
+                                    text = conv.modelId,
                                     style = DaexTheme.typography.mono.copy(
                                         color = DaexTheme.colors.onSurface.copy(alpha = 0.2f),
                                         fontSize = 8.sp
@@ -246,7 +245,7 @@ fun Sidebar(
                                     chatViewModel.deleteConversation(conv.id)
                                     showMenu = false 
                                 }) {
-                                    BasicText("Delete Session", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))
+                                    BasicText("delete conversation", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))
                                 }
                             }
                         }
@@ -256,17 +255,17 @@ fun Sidebar(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                SidebarItem(label = "Saved Prompts", icon = "◆") {
+                SidebarItem(label = "saved prompts", icon = "◆") {
                     onOpenSavedPrompts()
                     onClose()
                 }
 
-                SidebarItem(label = "Marketplace", icon = "▤") {
+                SidebarItem(label = "engines", icon = "▤") {
                     onOpenGallery()
                     onClose()
                 }
 
-                SidebarItem(label = "Settings", icon = "⚙") {
+                SidebarItem(label = "settings", icon = "⚙") {
                     onOpenSettings()
                 }
             }

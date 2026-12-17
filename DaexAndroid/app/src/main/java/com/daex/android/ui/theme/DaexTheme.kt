@@ -9,11 +9,39 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+
+/**
+ * Text tones from DesignTokens.Text, brightest first in dark mode. In light mode the list is
+ * mirrored (white takes faint's value and so on), following the tokens' rule that light is the
+ * dark ramp reversed. Roles: Icarus speaks in [white], you in [soft], work and system lines in [dim].
+ */
+@Immutable
+data class DaexTones(
+    val white: Color,
+    val body: Color,
+    val soft: Color,
+    val tool: Color,
+    val dim: Color,
+    val hint: Color,
+    val meta: Color,
+    val faint: Color
+)
+
+private val UnspecifiedTones = DaexTones(
+    white = Color.Unspecified,
+    body = Color.Unspecified,
+    soft = Color.Unspecified,
+    tool = Color.Unspecified,
+    dim = Color.Unspecified,
+    hint = Color.Unspecified,
+    meta = Color.Unspecified,
+    faint = Color.Unspecified
+)
 
 @Immutable
 data class DaexColors(
@@ -26,7 +54,15 @@ data class DaexColors(
     val onPrimary: Color,
     val error: Color,
     val warning: Color,
-    val success: Color
+    val success: Color,
+    /** The scheme's 4-tone ramp, darkest-on-screen first (already reversed in light mode). */
+    val ramp: List<Color> = emptyList(),
+    /** For Icarus only: his name, his live line, the caret. Never a general accent. */
+    val icarus: Color = Color.Unspecified,
+    /** The scheme's burn: overexposure and embers in the figure. */
+    val burn: Color = Color.Unspecified,
+    val tones: DaexTones = UnspecifiedTones,
+    val schemeName: String = DesignTokens.DEFAULT_SCHEME
 )
 
 @Immutable
@@ -108,69 +144,82 @@ object DaexTheme {
         @Composable
         get() = LocalDaexTypography.current
 
-    fun getAdjustedColor(color: Color, isDark: Boolean): Color {
-        return if (isDark) {
-            color
-        } else {
-            when (color) {
-                Color(0xFF00FFFF) -> Color(0xFF0891B2) // Cyan -> Deep Cyan
-                Color(0xFFA855F7) -> Color(0xFF7C3AED) // Purple -> Deep Purple
-                Color(0xFF4ADE80) -> Color(0xFF16A34A) // Green -> Deep Green
-                Color(0xFFEDAEC0) -> Color(0xFFEDAEC0) // Rose -> Crimson Red
-                Color(0xFFF59E0B) -> Color(0xFFD97706) // Amber -> Dark Amber
-                Color(0xFFFF003C) -> Color(0xFFD6002F) // Cyber Red -> Crimson Red
-                else -> computeLightVariant(color)
-            }
-        }
-    }
+    private val darkTones = DaexTones(
+        white = DesignTokens.Text.white,
+        body = DesignTokens.Text.body,
+        soft = DesignTokens.Text.soft,
+        tool = DesignTokens.Text.tool,
+        dim = DesignTokens.Text.dim,
+        hint = DesignTokens.Text.hint,
+        meta = DesignTokens.Text.meta,
+        faint = DesignTokens.Text.faint
+    )
 
-    // Fallback for custom-picked colors not in the hand-tuned table above: darken and
-    // slightly boost saturation so arbitrary hues stay legible against a light background.
-    private fun computeLightVariant(color: Color): Color {
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-        hsv[1] = (hsv[1] * 1.1f).coerceAtMost(1f)
-        hsv[2] = (hsv[2] * 0.75f).coerceAtLeast(0.35f)
-        return Color(android.graphics.Color.HSVToColor(hsv))
+    private val lightTones = DaexTones(
+        white = darkTones.faint,
+        body = darkTones.meta,
+        soft = darkTones.hint,
+        tool = darkTones.dim,
+        dim = darkTones.tool,
+        hint = darkTones.soft,
+        meta = darkTones.body,
+        faint = darkTones.white
+    )
+
+    /** Builds the app palette from a tokens.json scheme. Light mode reverses the ramp. */
+    fun colorsFor(schemeName: String?, isDark: Boolean): DaexColors {
+        val scheme = DesignTokens.scheme(schemeName)
+        return if (isDark) {
+            val ramp = scheme.ramp
+            DaexColors(
+                primary = ramp[2],
+                background = DesignTokens.Surface.void,
+                surface = DesignTokens.Surface.panel,
+                surfaceVariant = ramp[0],
+                onBackground = darkTones.white,
+                onSurface = darkTones.body,
+                onPrimary = DesignTokens.Surface.void,
+                error = DesignTokens.Surface.red,
+                warning = DesignTokens.Surface.warn,
+                success = ramp[2],
+                ramp = ramp,
+                icarus = scheme.icarus,
+                burn = scheme.burn,
+                tones = darkTones,
+                schemeName = scheme.name
+            )
+        } else {
+            val ramp = scheme.ramp.reversed()
+            DaexColors(
+                primary = ramp[2],
+                background = ramp[0],
+                surface = lerp(ramp[0], Color.White, 0.55f),
+                surfaceVariant = lerp(ramp[0], ramp[1], 0.25f),
+                onBackground = lightTones.white,
+                onSurface = lightTones.body,
+                onPrimary = ramp[0],
+                error = DesignTokens.Surface.red,
+                warning = lerp(DesignTokens.Surface.warn, Color.Black, 0.3f),
+                success = ramp[2],
+                ramp = ramp,
+                // The light-mode Icarus colour is the scheme's own icarus deepened toward the
+                // reversed ramp's ink, so his name stays legible on a pale background.
+                icarus = lerp(scheme.icarus, ramp[3], 0.55f),
+                burn = lerp(scheme.burn, ramp[3], 0.5f),
+                tones = lightTones,
+                schemeName = scheme.name
+            )
+        }
     }
 }
 
 @Composable
 fun DaexAppTheme(
-    primaryColor: Color = Color(0xFF00FFFF),
+    schemeName: String = DesignTokens.DEFAULT_SCHEME,
     isDark: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val adjustedPrimary = DaexTheme.getAdjustedColor(primaryColor, isDark)
-
-    val colors = if (isDark) {
-        DaexColors(
-            primary = adjustedPrimary,
-            background = Color(0xFF000000),
-            surface = Color(0xFF0D0D0D),
-            surfaceVariant = adjustedPrimary.copy(alpha = 0.15f),
-            onBackground = Color(0xFFFFFFFF),
-            onSurface = Color(0xFFE2E8F0),
-            onPrimary = Color(0xFF000000),
-            error = Color(0xFFEF4444),
-            warning = Color(0xFFF59E0B),
-            success = Color(0xFF4ADE80)
-        )
-    } else {
-        DaexColors(
-            primary = adjustedPrimary,
-            background = Color(0xFFF8FAFC),
-            surface = Color(0xFFFFFFFF),
-            surfaceVariant = adjustedPrimary.copy(alpha = 0.1f),
-            onBackground = Color(0xFF0F172A),
-            onSurface = Color(0xFF334155),
-            onPrimary = Color(0xFFFFFFFF),
-            error = Color(0xFFDC2626),
-            warning = Color(0xFFD97706),
-            success = Color(0xFF16A34A)
-        )
-    }
-
+    val colors = DaexTheme.colorsFor(schemeName, isDark)
     val typography = defaultDaexTypography
 
     val materialColors = if (isDark) {
@@ -179,8 +228,8 @@ fun DaexAppTheme(
             background = colors.background,
             surface = colors.surface,
             onPrimary = colors.onPrimary,
-            onBackground = Color.White,
-            onSurface = Color.White,
+            onBackground = colors.onBackground,
+            onSurface = colors.onSurface,
             error = colors.error
         )
     } else {
@@ -189,8 +238,8 @@ fun DaexAppTheme(
             background = colors.background,
             surface = colors.surface,
             onPrimary = colors.onPrimary,
-            onBackground = Color.Black,
-            onSurface = Color.Black,
+            onBackground = colors.onBackground,
+            onSurface = colors.onSurface,
             error = colors.error
         )
     }

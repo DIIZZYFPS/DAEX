@@ -54,7 +54,7 @@ object ToolRegistry {
 class DeviceTimeTool(private val onStatusUpdate: ((String?) -> Unit)? = null) : ToolSet {
     @Tool(description = "Get the current date and local system time")
     fun getDeviceTime(): String {
-        onStatusUpdate?.invoke("Reading local system time...")
+        onStatusUpdate?.invoke("reading the time...")
         val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val result = formatter.format(Date())
         onStatusUpdate?.invoke(null)
@@ -68,7 +68,7 @@ class BatteryStatusTool(
 ) : ToolSet {
     @Tool(description = "Get the current battery level percentage and charging state")
     fun getBatteryStatus(): String {
-        onStatusUpdate?.invoke("Reading battery status...")
+        onStatusUpdate?.invoke("reading battery status...")
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         val batteryStatus = context.registerReceiver(null, filter)
         val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -91,7 +91,7 @@ class StorageStatusTool(
 ) : ToolSet {
     @Tool(description = "Get the available free disk space and total disk space in GB")
     fun getStorageStatus(): String {
-        onStatusUpdate?.invoke("Reading storage footprint...")
+        onStatusUpdate?.invoke("reading storage...")
         val path: File = context.filesDir
         val stat = StatFs(path.path)
         val free = stat.availableBytes
@@ -107,7 +107,7 @@ class StorageStatusTool(
 class DeviceInfoTool(private val onStatusUpdate: ((String?) -> Unit)? = null) : ToolSet {
     @Tool(description = "Get the device name, manufacturer, model, and Android OS version info")
     fun getDeviceInfo(): String {
-        onStatusUpdate?.invoke("Scanning hardware profile specifications...")
+        onStatusUpdate?.invoke("reading the hardware profile...")
         val result = "Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android SDK: ${Build.VERSION.SDK_INT}, OS Version: ${Build.VERSION.RELEASE}"
         onStatusUpdate?.invoke(null)
         return result
@@ -124,7 +124,7 @@ class SkillTools(
     fun loadSkill(
         @ToolParam(description = "The kebab-case name of the skill to load (e.g. 'send-email')") skillName: String
     ): String {
-        onStatusUpdate?.invoke("Skill Loaded: $skillName")
+        onStatusUpdate?.invoke("loaded skill $skillName")
         val instructions = skillManager.loadSkillInstructions(skillName)
         onStatusUpdate?.invoke(null)
         return instructions ?: "Skill '$skillName' not found or could not be loaded."
@@ -132,7 +132,7 @@ class SkillTools(
 
     @Tool(description = "List all available modular skills and their descriptions. Use this to find out what capabilities are available to be loaded via loadSkill.")
     fun listSkills(): String {
-        onStatusUpdate?.invoke("Listing skills...")
+        onStatusUpdate?.invoke("listing skills...")
         val catalog = skillManager.getSkillCatalog()
         onStatusUpdate?.invoke(null)
         return catalog
@@ -152,7 +152,7 @@ class LaunchAppTool(
     fun launchApp(
         @ToolParam(description = "The display name of the application to launch (e.g. 'Spotify', 'YouTube')") appName: String
     ): String {
-        onStatusUpdate?.invoke("Launching application: $appName...")
+        onStatusUpdate?.invoke("opening $appName...")
 
         val approved = runBlocking {
             onRequestPermission?.invoke("com.daex.system.launch_app", "Launch application: $appName") ?: true
@@ -200,7 +200,7 @@ class SendEmailTool(
         @ToolParam(description = "The subject line of the email.") subject: String,
         @ToolParam(description = "The body text of the email.") body: String
     ): String {
-        onStatusUpdate?.invoke("Preparing email...")
+        onStatusUpdate?.invoke("preparing an email...")
         return try {
             val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
                 data = android.net.Uri.parse("mailto:")

@@ -44,6 +44,7 @@ import com.daex.android.framework.ToolRegistry
 import com.daex.android.ui.components.ConfirmDialog
 import com.daex.android.ui.components.DaexSwitch
 import com.daex.android.ui.theme.DaexTheme
+import com.daex.android.ui.theme.DesignTokens
 
 @Composable
 fun SettingsScreen(
@@ -63,7 +64,7 @@ fun SettingsScreen(
 
     val useGPU by settingsViewModel.useGPU.collectAsState()
     val isDark by settingsViewModel.isDarkMode.collectAsState()
-    val primaryColor by settingsViewModel.primaryColor.collectAsState()
+    val colorScheme by settingsViewModel.colorScheme.collectAsState()
     val isSpeculativeDecodingEnabled by settingsViewModel.isSpeculativeDecodingEnabled.collectAsState()
     val inferenceTemperature by settingsViewModel.inferenceTemperature.collectAsState()
     val inferenceTopK by settingsViewModel.inferenceTopK.collectAsState()
@@ -83,7 +84,7 @@ fun SettingsScreen(
     val ttsDownloadProgress by ttsViewModel.ttsDownloadProgress.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("TUNING", "THEME", "SYSTEM")
+    val tabs = listOf("tuning", "theme", "system")
 
     var memoryEditorVisible by remember { mutableStateOf(false) }
     var changelogVisible by remember { mutableStateOf(false) }
@@ -124,7 +125,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.width(16.dp))
             BasicText(
-                text = "SETTINGS",
+                text = "settings",
                 style = DaexTheme.typography.h1.copy(
                     color = DaexTheme.colors.onBackground,
                     letterSpacing = 2.sp,
@@ -159,8 +160,7 @@ fun SettingsScreen(
                             style = DaexTheme.typography.mono.copy(
                                 color = if (isActive) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.5f),
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 11.sp,
-                                letterSpacing = 1.sp
+                                fontSize = 11.sp
                             )
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -186,16 +186,16 @@ fun SettingsScreen(
             when (selectedTab) {
                 0 -> { // TUNING / INFERENCE
                     item {
-                        SectionHeader("INFERENCE HYPERPARAMETERS")
+                        SectionHeader("generation")
                         SettingsCard {
                             SliderParameter(
-                                label = "Temperature",
+                                label = "temperature",
                                 value = inferenceTemperature,
                                 valueRange = 0f..2f,
                                 valueFormatter = { String.format(java.util.Locale.US, "%.2f", it) },
                                 onValueChange = { settingsViewModel.setInferenceTemperature(it) },
                                 primaryColor = DaexTheme.colors.primary,
-                                subtitle = "Strict (0.0) ─── Creative (2.0)",
+                                subtitle = "strict (0.0) ─── creative (2.0)",
                                 settingsViewModel = settingsViewModel
                             )
                             Spacer(modifier = Modifier.height(16.dp))
@@ -220,27 +220,26 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             SliderParameter(
-                                label = "Verbosity (Max Tokens)",
+                                label = "max tokens",
                                 value = maxTokens.toFloat(),
                                 valueRange = 128f..4096f,
                                 valueFormatter = { it.toInt().toString() + " tokens" },
                                 onValueChange = { settingsViewModel.setMaxTokens(it.toInt()) },
                                 primaryColor = DaexTheme.colors.primary,
-                                subtitle = "Concise (128) ─── Detailed (4096)",
+                                subtitle = "concise (128) ─── detailed (4096)",
                                 settingsViewModel = settingsViewModel
                             )
                         }
                     }
 
                     item {
-                        SectionHeader("YOUR INSTRUCTIONS")
+                        SectionHeader("your instructions")
                         SettingsCard {
                             BasicText(
-                                text = "ADD TO ICARUS'S PERSONALITY",
+                                text = "added to ICARUS's personality",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                                    fontSize = 10.sp,
-                                    letterSpacing = 1.sp
+                                    fontSize = 10.sp
                                 ),
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
@@ -283,7 +282,7 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionHeader("CORE MEMORY BANK")
+                        SectionHeader("memory")
                         SettingsCard {
                             Row(
                                 modifier = Modifier
@@ -297,11 +296,11 @@ fun SettingsScreen(
                             ) {
                                 Column {
                                     BasicText(
-                                        text = "Global Core Memory",
+                                        text = "memory",
                                         style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.onSurface)
                                     )
                                     BasicText(
-                                        text = "Review and edit the persistent system instruction file.",
+                                        text = "review and edit what ICARUS remembers about you",
                                         style = DaexTheme.typography.body2.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.5f)
                                         )
@@ -316,7 +315,7 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionHeader("AGENT OPTIONS")
+                        SectionHeader("agent")
                         SettingsCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -325,14 +324,14 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     BasicText(
-                                        text = "Speculative Decoding (MTP)",
+                                        text = "speculative decoding (MTP)",
                                         style = DaexTheme.typography.body1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
                                     BasicText(
-                                        text = "Draft models accelerate token output speeds",
+                                        text = "a draft model speeds up output",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                                             fontSize = 11.sp
@@ -355,14 +354,14 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     BasicText(
-                                        text = "Native Tool Calling",
+                                        text = "tools",
                                         style = DaexTheme.typography.body1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
                                     BasicText(
-                                        text = "Expose hardware sensors and app services directly to Icarus",
+                                        text = "let ICARUS use device sensors and apps",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                                             fontSize = 11.sp
@@ -393,8 +392,7 @@ fun SettingsScreen(
                                                 text = toolEntry.label,
                                                 style = DaexTheme.typography.mono.copy(
                                                     color = DaexTheme.colors.onSurface.copy(alpha = if (enabled) 0.9f else 0.4f),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    fontSize = 12.sp
                                                 )
                                             )
                                             BasicText(
@@ -417,7 +415,7 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionHeader("OFFLINE VOICE OUTPUT (TTS)")
+                        SectionHeader("voice output")
                         SettingsCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -426,14 +424,14 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     BasicText(
-                                        text = "Read Aloud Responses",
+                                        text = "read replies aloud",
                                         style = DaexTheme.typography.body1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
                                     BasicText(
-                                        text = "Synthesizes responses using local Kokoro TTS",
+                                        text = "on-device Kokoro voice",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                                             fontSize = 11.sp
@@ -457,19 +455,17 @@ fun SettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         BasicText(
-                                            text = "SELECT SPEAKER PROFILE",
+                                            text = "voice",
                                             style = DaexTheme.typography.mono.copy(
                                                 color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                                                fontSize = 10.sp,
-                                                letterSpacing = 1.sp
+                                                fontSize = 10.sp
                                             )
                                         )
                                         BasicText(
-                                            text = "DELETE ENGINE",
+                                            text = "delete engine",
                                             style = DaexTheme.typography.mono.copy(
                                                 color = DaexTheme.colors.error,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontSize = 10.sp
                                             ),
                                             modifier = Modifier
                                                 .clickable { ttsViewModel.deleteTtsModel() }
@@ -545,12 +541,12 @@ fun SettingsScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 BasicText(
-                                                    text = "Downloading model assets...",
+                                                    text = "downloading",
                                                     style = DaexTheme.typography.body2.copy(color = DaexTheme.colors.onBackground)
                                                 )
                                                 BasicText(
                                                     text = "$ttsDownloadProgress%",
-                                                    style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary, fontWeight = FontWeight.Bold)
+                                                    style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.primary)
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -559,7 +555,7 @@ fun SettingsScreen(
                                                     .fillMaxWidth()
                                                     .height(6.dp)
                                                     .clip(RoundedCornerShape(3.dp))
-                                                    .background(Color.White.copy(alpha = 0.05f))
+                                                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.05f))
                                             ) {
                                                 Box(
                                                     modifier = Modifier
@@ -581,12 +577,10 @@ fun SettingsScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             BasicText(
-                                                text = "DOWNLOAD TTS VOICE ENGINE (102 MB)",
+                                                text = "download the voice engine (102 MB)",
                                                 style = DaexTheme.typography.mono.copy(
                                                     color = DaexTheme.colors.primary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp,
-                                                    letterSpacing = 1.sp
+                                                    fontSize = 12.sp
                                                 )
                                             )
                                         }
@@ -600,7 +594,7 @@ fun SettingsScreen(
 
                 1 -> { // APPEARANCE & THEME
                     item {
-                        SectionHeader("THEME SELECTION")
+                        SectionHeader("appearance")
                         SettingsCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -609,14 +603,14 @@ fun SettingsScreen(
                             ) {
                                 Column {
                                     BasicText(
-                                        text = "Dark Mode",
+                                        text = "dark mode",
                                         style = DaexTheme.typography.body1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
                                     BasicText(
-                                        text = "OLED contrast-optimized UI profile",
+                                        text = "light mode reverses the scheme",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                                             fontSize = 11.sp
@@ -633,211 +627,69 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(24.dp))
 
                             BasicText(
-                                text = "PRIMARY COLOR SCHEME",
+                                text = "colour scheme",
                                 style = DaexTheme.typography.mono.copy(
-                                    color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                                    fontSize = 10.sp,
-                                    letterSpacing = 1.sp
+                                    color = DaexTheme.colors.tones.dim,
+                                    fontSize = 11.sp
                                 ),
                                 modifier = Modifier.padding(bottom = 12.dp)
                             )
 
-                            val themeColors = listOf(
-                                Color(0xFF00FFFF), // Cyan
-                                Color(0xFFA855F7), // Purple
-                                Color(0xFF4ADE80), // Green
-                                Color(0xFFEDAEC0), // Rose
-                                Color(0xFFF59E0B), // Amber
-                                Color(0xFFFF003C)  // Cyber Red
-                            )
-                            val isCustomActive = themeColors.none { it == primaryColor }
-                            var customPickerExpanded by remember { mutableStateOf(false) }
-                            val initialHsv = remember {
-                                FloatArray(3).also { android.graphics.Color.colorToHSV(primaryColor.toArgb(), it) }
-                            }
-                            var hue by remember { mutableStateOf(initialHsv[0]) }
-                            var saturation by remember { mutableStateOf(initialHsv[1]) }
-                            var brightness by remember { mutableStateOf(initialHsv[2]) }
-                            val pickedColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))
-
+                            // Schemes come from tokens.json, shared with the desktop TUI. Each
+                            // swatch shows the scheme's 4-tone ramp as it will appear (reversed
+                            // in light mode).
                             LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 contentPadding = PaddingValues(horizontal = 4.dp)
                             ) {
-                                items(themeColors) { color ->
-                                    val isSelected = color == primaryColor
-                                    val displayColor = DaexTheme.getAdjustedColor(color, isDark)
-                                    Box(
+                                items(DesignTokens.schemes, key = { it.name }) { scheme ->
+                                    val isSelected = scheme.name == colorScheme
+                                    val ramp = if (isDark) scheme.ramp else scheme.ramp.reversed()
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(displayColor)
-                                            .border(
-                                                width = if (isSelected) 3.dp else 0.dp,
-                                                color = if (isDark) Color.White else Color.Black,
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                settingsViewModel.setThemeColor(color)
-                                                val hsv = FloatArray(3)
-                                                android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-                                                hue = hsv[0]
-                                                saturation = hsv[1]
-                                                brightness = hsv[2]
-                                            },
-                                        contentAlignment = Alignment.Center
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { settingsViewModel.setColorScheme(scheme.name) }
+                                            .padding(4.dp)
                                     ) {
-                                        if (isSelected) {
-                                            BasicText(
-                                                text = "✓",
-                                                style = DaexTheme.typography.body1.copy(
-                                                    color = if (displayColor == Color.White) Color.Black else Color.White,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                                item {
-                                    val customDisplayColor = if (isCustomActive) DaexTheme.getAdjustedColor(primaryColor, isDark) else Color.Transparent
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(customDisplayColor)
-                                            .border(
-                                                width = if (isCustomActive) 3.dp else 1.dp,
-                                                color = if (isCustomActive) {
-                                                    if (isDark) Color.White else Color.Black
-                                                } else {
-                                                    DaexTheme.colors.onSurface.copy(alpha = 0.3f)
-                                                },
-                                                shape = CircleShape
-                                            )
-                                            .clickable { customPickerExpanded = !customPickerExpanded },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BasicText(
-                                            text = if (isCustomActive) "✓" else "+",
-                                            style = DaexTheme.typography.body1.copy(
-                                                color = if (isCustomActive) {
-                                                    if (customDisplayColor == Color.White) Color.Black else Color.White
-                                                } else {
-                                                    DaexTheme.colors.onSurface.copy(alpha = 0.5f)
-                                                },
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = customPickerExpanded,
-                                enter = fadeIn() + expandVertically(),
-                                exit = fadeOut() + shrinkVertically()
-                            ) {
-                                Column(modifier = Modifier.padding(top = 16.dp)) {
-                                    BasicText(
-                                        text = "#%06X".format(0xFFFFFF and pickedColor.toArgb()),
-                                        style = DaexTheme.typography.mono.copy(
-                                            color = pickedColor,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 1.sp
-                                        ),
-                                        modifier = Modifier.padding(bottom = 12.dp)
-                                    )
-
-                                    fun applyPickedColor() {
-                                        settingsViewModel.setThemeColor(
-                                            Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))
-                                        )
-                                    }
-
-                                    Column(modifier = Modifier.fillMaxWidth()) {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            BasicText(
-                                                text = "HUE",
-                                                style = DaexTheme.typography.mono.copy(
-                                                    color = DaexTheme.colors.onSurface.copy(alpha = 0.5f),
-                                                    fontSize = 11.sp
-                                                )
-                                            )
-                                        }
-                                        Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(24.dp)
-                                                .padding(top = 6.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(
-                                                            Color.Red, Color.Yellow, Color.Green,
-                                                            Color.Cyan, Color.Blue, Color.Magenta, Color.Red
-                                                        )
-                                                    )
+                                                .size(width = 52.dp, height = 36.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .border(
+                                                    width = if (isSelected) 2.dp else 1.dp,
+                                                    color = if (isSelected) DaexTheme.colors.tones.white else DaexTheme.colors.tones.faint,
+                                                    shape = RoundedCornerShape(8.dp)
                                                 )
                                         ) {
-                                            Slider(
-                                                value = hue,
-                                                onValueChange = {
-                                                    hue = it
-                                                    applyPickedColor()
-                                                },
-                                                valueRange = 0f..360f,
-                                                colors = SliderDefaults.colors(
-                                                    thumbColor = Color.White,
-                                                    activeTrackColor = Color.Transparent,
-                                                    inactiveTrackColor = Color.Transparent
-                                                ),
-                                                modifier = Modifier.fillMaxSize()
-                                            )
+                                            ramp.forEach { tone ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                        .background(tone)
+                                                )
+                                            }
                                         }
+                                        BasicText(
+                                            text = scheme.name,
+                                            style = DaexTheme.typography.mono.copy(
+                                                color = if (isSelected) DaexTheme.colors.tones.white else DaexTheme.colors.tones.dim,
+                                                fontSize = 11.sp
+                                            ),
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
                                     }
-
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    SliderParameter(
-                                        label = "Saturation",
-                                        value = saturation,
-                                        valueRange = 0f..1f,
-                                        valueFormatter = { "${(it * 100).toInt()}%" },
-                                        onValueChange = {
-                                            saturation = it
-                                            applyPickedColor()
-                                        },
-                                        primaryColor = pickedColor,
-                                        settingsViewModel = settingsViewModel
-                                    )
-
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    SliderParameter(
-                                        label = "Brightness",
-                                        value = brightness,
-                                        valueRange = 0f..1f,
-                                        valueFormatter = { "${(it * 100).toInt()}%" },
-                                        onValueChange = {
-                                            brightness = it
-                                            applyPickedColor()
-                                        },
-                                        primaryColor = pickedColor,
-                                        settingsViewModel = settingsViewModel
-                                    )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(24.dp))
 
                             BasicText(
-                                text = "AMBIENT EFFECTS",
+                                text = "ambient effects",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                                    fontSize = 10.sp,
-                                    letterSpacing = 1.sp
+                                    fontSize = 10.sp
                                 ),
                                 modifier = Modifier.padding(bottom = 12.dp)
                             )
@@ -849,14 +701,14 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     BasicText(
-                                        text = "Ambient Reactive Aura",
+                                        text = "ambient aura",
                                         style = DaexTheme.typography.body1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
                                     BasicText(
-                                        text = "Draw dynamic, state-reactive gradients in the background",
+                                        text = "a soft glow that follows what ICARUS is doing",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                                             fontSize = 11.sp
@@ -873,11 +725,10 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(24.dp))
 
                             BasicText(
-                                text = "TACTILE HAPTIC OPTIONS",
+                                text = "haptics",
                                 style = DaexTheme.typography.mono.copy(
                                     color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
-                                    fontSize = 10.sp,
-                                    letterSpacing = 1.sp
+                                    fontSize = 10.sp
                                 ),
                                 modifier = Modifier.padding(bottom = 12.dp)
                             )
@@ -889,14 +740,14 @@ fun SettingsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     BasicText(
-                                        text = "Haptic Tap Pulses",
+                                        text = "haptics",
                                         style = DaexTheme.typography.body1.copy(
                                             color = DaexTheme.colors.onBackground,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     )
                                     BasicText(
-                                        text = "Tactile feedback clicks on key buttons",
+                                        text = "a tap on key buttons",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.4f),
                                             fontSize = 11.sp
@@ -913,7 +764,7 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(16.dp))
 
                             ActionButton(
-                                text = "Test tactile haptic pulse",
+                                text = "test haptics",
                                 color = DaexTheme.colors.primary,
                                 onClick = { settingsViewModel.triggerHapticFeedback(context, force = true) }
                             )
@@ -923,25 +774,25 @@ fun SettingsScreen(
 
                 2 -> { // SYSTEM DIAGNOSTICS & ACTIONS
                     item {
-                        SectionHeader("DEVICE METRICS DIAGNOSTICS")
+                        SectionHeader("this device")
                         settingsViewModel.deviceSpecs?.let { specs ->
                             SettingsCard {
                                 val ramGb = String.format(java.util.Locale.US, "%.1f", specs.totalRAM / (1024.0 * 1024.0 * 1024.0))
                                 val freeStorageGb = String.format(java.util.Locale.US, "%.1f", specs.freeStorage / (1024.0 * 1024.0 * 1024.0))
 
-                                DiagnosticRow("Phone Model", "${specs.manufacturer} ${specs.model}")
+                                DiagnosticRow("phone", "${specs.manufacturer} ${specs.model}")
                                 DiagnosticRow("SoC Board", specs.board)
                                 DiagnosticRow("SoC Hardware", specs.hardware)
-                                DiagnosticRow("Total Memory", "${ramGb} GB RAM")
-                                DiagnosticRow("Free Storage", "${freeStorageGb} GB")
-                                DiagnosticRow("Vulkan API Support", if (specs.hasVulkan) "SUPPORTED" else "UNSUPPORTED")
-                                DiagnosticRow("LiteRT NPU Library", if (specs.npuSupported) "READY" else "UNAVAILABLE")
+                                DiagnosticRow("memory", "${ramGb} GB RAM")
+                                DiagnosticRow("free storage", "${freeStorageGb} GB")
+                                DiagnosticRow("Vulkan", if (specs.hasVulkan) "supported" else "unsupported")
+                                DiagnosticRow("LiteRT NPU Library", if (specs.npuSupported) "ready" else "unavailable")
                             }
                         }
                     }
 
                     item {
-                        SectionHeader("OFFLINE KNOWLEDGE BASE (RAG)")
+                        SectionHeader("documents")
                         SettingsCard {
                             if (uploadedFiles.isEmpty()) {
                                 Box(
@@ -951,7 +802,7 @@ fun SettingsScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     BasicText(
-                                        text = "No offline documents ingested",
+                                        text = "no documents yet",
                                         style = DaexTheme.typography.mono.copy(
                                             color = DaexTheme.colors.onSurface.copy(alpha = 0.3f),
                                             fontSize = 11.sp
@@ -982,11 +833,10 @@ fun SettingsScreen(
                                                 modifier = Modifier.weight(1f)
                                             )
                                             BasicText(
-                                                text = "REMOVE",
+                                                text = "remove",
                                                 style = DaexTheme.typography.mono.copy(
                                                     color = DaexTheme.colors.error,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontSize = 11.sp
                                                 ),
                                                 modifier = Modifier
                                                     .clickable { chatViewModel.deleteUploadedFile(fileName) }
@@ -1000,28 +850,28 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SectionHeader("DATA MANAGEMENT OPERATIONS")
+                        SectionHeader("data")
                         SettingsCard {
                             ActionButton(
-                                text = "Clear conversation history",
+                                text = "clear conversation history",
                                 color = DaexTheme.colors.error,
                                 onClick = { clearHistoryConfirmVisible = true }
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             ActionButton(
-                                text = "Share application debugging logs",
+                                text = "share debug logs",
                                 color = DaexTheme.colors.primary,
                                 onClick = { LogShareHelper.shareAppLogs(context) }
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             ActionButton(
-                                text = "Display changelog history",
+                                text = "changelog",
                                 color = DaexTheme.colors.primary,
                                 onClick = { changelogVisible = true }
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             ActionButton(
-                                text = "Replay onboarding tour",
+                                text = "replay the tour",
                                 color = DaexTheme.colors.primary,
                                 onClick = onReplayOnboarding
                             )
@@ -1038,7 +888,7 @@ fun SettingsScreen(
                                 Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(DaexTheme.colors.onSurface.copy(alpha = 0.08f)))
                                 Spacer(modifier = Modifier.height(12.dp))
                                 BasicText(
-                                    text = "v$versionName • Powered by LiteRT",
+                                    text = "v$versionName · LiteRT",
                                     style = DaexTheme.typography.mono.copy(
                                         color = DaexTheme.colors.onSurface.copy(alpha = 0.25f),
                                         fontSize = 11.sp
@@ -1079,9 +929,9 @@ fun SettingsScreen(
 
     ConfirmDialog(
         visible = clearHistoryConfirmVisible,
-        title = "CLEAR ALL HISTORY?",
+        title = "clear all history?",
         message = "This permanently deletes every conversation. This cannot be undone.",
-        confirmLabel = "CLEAR ALL",
+        confirmLabel = "clear all",
         onConfirm = {
             chatViewModel.deleteAllConversations()
             onBack()
@@ -1097,8 +947,7 @@ private fun SectionHeader(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = DaexTheme.typography.mono.copy(
             color = DaexTheme.colors.onSurface.copy(alpha = 0.5f),
-            fontSize = 11.sp,
-            letterSpacing = 1.sp
+            fontSize = 11.sp
         ),
         modifier = modifier.padding(start = 4.dp, bottom = 8.dp)
     )
@@ -1174,8 +1023,7 @@ private fun SliderParameter(
                 text = valueFormatter(value),
                 style = DaexTheme.typography.mono.copy(
                     color = primaryColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 11.sp
                 )
             )
         }

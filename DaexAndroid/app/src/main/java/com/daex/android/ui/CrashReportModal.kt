@@ -70,7 +70,7 @@ fun CrashReportModal(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     BasicText(
-                        text = "DAEX CLOSED UNEXPECTEDLY",
+                        text = "daex closed unexpectedly",
                         style = DaexTheme.typography.h2.copy(
                             color = DaexTheme.colors.error,
                             letterSpacing = 1.sp
@@ -90,7 +90,7 @@ fun CrashReportModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         BasicText(
-                            text = "DISMISS",
+                            text = "dismiss",
                             style = DaexTheme.typography.body2.copy(
                                 color = DaexTheme.colors.onSurface.copy(alpha = 0.6f)
                             ),
@@ -100,7 +100,7 @@ fun CrashReportModal(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         BasicText(
-                            text = "SHARE LOG",
+                            text = "share log",
                             style = DaexTheme.typography.body2.copy(color = DaexTheme.colors.primary),
                             modifier = Modifier
                                 .clickable {
