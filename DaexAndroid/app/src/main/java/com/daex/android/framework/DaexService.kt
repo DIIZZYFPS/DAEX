@@ -13,6 +13,7 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Channel
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.tool
 import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.Contents as LiteRtContents
@@ -387,11 +388,10 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
                 }
             }
 
-            val channels = if (isReasoningEnabled) {
-                listOf(Channel(channelName = "thinking", start = "<|think|>", end = "\n"))
-            } else {
-                emptyList()
-            }
+            // null = the model's own channel delimiters from its metadata (Gemma 4 uses
+            // "<|channel>thought ... <channel|>"); a custom list here replaces them, which is how the
+            // thought text used to leak into the reply. Empty disables channels altogether.
+            val channels: List<Channel>? = if (isReasoningEnabled) null else emptyList()
 
             val samplerConfig = SamplerConfig(
                 topK = topK,
@@ -420,6 +420,7 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
                 systemInstruction = LiteRtContents.of(systemInstructionText),
                 initialMessages = initialLiteRtMessages,
                 channels = channels,
+                thinkingConfig = ThinkingConfig(enableThinking = isReasoningEnabled),
                 samplerConfig = samplerConfig,
                 automaticToolCalling = isToolCallingEnabled,
                 tools = tools
@@ -463,46 +464,49 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
                     activeConversation.sendMessageAsync(activePrompt, extraContext)
                 }
 
-                flow.collect { reply ->
-                    val thinkingChunk = reply.channels["thinking"]
-                    val chunk = reply.contents.toString()
-
-                    val hasThinking = !thinkingChunk.isNullOrEmpty()
-                    val hasNormal = chunk.isNotEmpty()
-
-                    if (hasThinking || hasNormal) {
-                        if (decodeStartTime == 0L) {
-                            decodeStartTime = System.currentTimeMillis()
-                        }
+                fun emitThinking(text: String) {
+                    if (text.isEmpty()) return
+                    if (decodeStartTime == 0L) decodeStartTime = System.currentTimeMillis()
+                    if (!hasStartedThinking) {
+                        onToken("<|think|>")
+                        hasStartedThinking = true
+                        allGeneratedText.append("<|think|>")
                     }
+                    onToken(text)
+                    allGeneratedText.append(text)
+                }
 
-                    if (hasThinking) {
-                        if (!hasStartedThinking) {
-                            onToken("<|think|>")
-                            hasStartedThinking = true
-                            allGeneratedText.append("<|think|>")
-                        }
-                        onToken(thinkingChunk!!)
-                        allGeneratedText.append(thinkingChunk)
+                fun emitReply(text: String) {
+                    if (text.isEmpty()) return
+                    if (decodeStartTime == 0L) decodeStartTime = System.currentTimeMillis()
+                    if (hasStartedThinking && !hasEndedThinking) {
+                        onToken("</think|>")
+                        hasEndedThinking = true
+                        allGeneratedText.append("</think|>")
                     }
-
-                    if (hasNormal) {
-                        if (hasStartedThinking && !hasEndedThinking) {
-                            onToken("</think|>")
-                            hasEndedThinking = true
-                            allGeneratedText.append("</think|>")
-                        }
-                        responseTokenCount++
-                        fullText.append(chunk)
-                        allGeneratedText.append(chunk)
-                        onToken(chunk)
-
-                        if (responseTokenCount >= maxTokens) {
-                            isLimitReached = true
-                            cancelGeneration()
-                        }
+                    responseTokenCount++
+                    fullText.append(text)
+                    allGeneratedText.append(text)
+                    onToken(text)
+                    if (responseTokenCount >= maxTokens && !isLimitReached) {
+                        isLimitReached = true
+                        cancelGeneration()
                     }
                 }
+
+                fun route(parts: List<ThoughtChannelSplitter.Part>) {
+                    for (part in parts) if (part.isThought) emitThinking(part.text) else emitReply(part.text)
+                }
+
+                // Whatever the runtime reports as a channel is thinking (the name is the model's
+                // own); anything that still slips through inline in the content is caught by
+                // the splitter.
+                val splitter = ThoughtChannelSplitter()
+                flow.collect { reply ->
+                    reply.channels.values.forEach { emitThinking(it) }
+                    route(splitter.feed(reply.contents.toString()))
+                }
+                route(splitter.finish())
             }
         } catch (e: Throwable) {
             val isCancellation = e is java.util.concurrent.CancellationException ||
@@ -579,16 +583,23 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
 
         val convConfig = ConversationConfig(
             systemInstruction = LiteRtContents.of(""),
-            initialMessages = emptyList()
+            initialMessages = emptyList(),
+            thinkingConfig = ThinkingConfig(enableThinking = false)
         )
         val tempConv = activeEngine.createConversation(convConfig)
         val responseText = StringBuilder()
-        
+        // Background prompts (memory, titles, suggestions) only want the answer, never a thought.
+        val splitter = ThoughtChannelSplitter()
+        fun keepReply(parts: List<ThoughtChannelSplitter.Part>) {
+            parts.filterNot { it.isThought }.forEach { responseText.append(it.text) }
+        }
+
         try {
             withContext(Dispatchers.IO) {
                 tempConv.sendMessageAsync(prompt).collect { reply ->
-                    responseText.append(reply.contents.toString())
+                    keepReply(splitter.feed(reply.contents.toString()))
                 }
+                keepReply(splitter.finish())
             }
         } finally {
             try {

@@ -108,10 +108,6 @@ android {
             isIncludeAndroidResources = true
         }
     }
-    kotlinOptions {
-        jvmTarget = "21"
-        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
-    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -155,7 +151,7 @@ dependencies {
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.25.0")
 
     // LiteRT-LM Inference Engine
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.13.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     
     // Sherpa-ONNX offline speech engine
     implementation("com.github.k2-fsa:sherpa-onnx:v1.13.1")
@@ -164,7 +160,7 @@ dependencies {
     implementation("com.google.mediapipe:tasks-text:0.10.14")
     
     // Kotlin reflection (needed for LiteRT tool reflection)
-    implementation("org.jetbrains.kotlin:kotlin-reflect:2.0.21")
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0")
 
     // ObjectBox Kotlin Extensions
     implementation("io.objectbox:objectbox-kotlin:4.0.0")
@@ -196,7 +192,7 @@ dependencies {
     testImplementation("io.objectbox:objectbox-windows:4.0.0")
 
     // Compose UI + screenshot tests, Robolectric-backed - JVM only, no emulator.
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
@@ -241,7 +237,12 @@ configurations.matching { it.name.contains("UnitTest") }.configureEach {
 }
 
 kotlin {
-    jvmToolchain(21)
+    // LiteRT-LM 0.20+ ships Java 25 class files, which kapt (ObjectBox) can only read on a JDK 25
+    // toolchain; foojay provisions it. The app itself still targets Java 21 bytecode.
+    jvmToolchain(25)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+    }
 }
 
 detekt {
@@ -252,7 +253,13 @@ detekt {
     parallel = true
 }
 
+// detekt 1.23 only knows JVM targets up to 22; it would otherwise inherit the JDK 25 toolchain.
+tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configureEach {
+    jvmTarget = "21"
+}
+
 tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+    jvmTarget = "21"
     reports {
         html.required.set(true)
         xml.required.set(true)
