@@ -17,6 +17,7 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.tanh
 
 // Icarus falling, ported from DAEX-Desk's TUI (tui/src/engine/art.ts): the pen draws him, he
 // joins the fall, and his moods follow what the app is doing. Working makes him fall faster and
@@ -31,6 +32,15 @@ data class IcarusMood(
     val burn: Float = 0f,
     val voice: Boolean = false
 )
+
+/** How far each layer slides at full tilt, in dp: nearer layers travel further. */
+private const val BODY_SHIFT_DP = 18f
+private const val AIR_FAR_DP = 5f
+private const val AIR_NEAR_DP = 34f
+private const val FEATHER_SHIFT_DP = 16f
+
+/** Accelerometer change (m/s²) that counts as a strong tilt. */
+private const val TILT_RANGE = 3.5f
 
 private fun ss(a: Float, b: Float, x: Float): Float {
     val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
@@ -56,6 +66,15 @@ class IcarusArt(private val map: IcarusMap) {
     private var draw = 0f
     private var fallAmt = 0f
     private val drawSecs = 2.6f
+
+    // Parallax: the raw accelerometer reading, the pose the phone is usually held in, and the
+    // eased difference between them (-1..1, positive right and down).
+    private var rawX = Float.NaN
+    private var rawY = Float.NaN
+    private var restX = 0f
+    private var restY = 0f
+    private var lookX = 0f
+    private var lookY = 0f
 
     private val air4: List<FloatArray>
     private val shed: List<FloatArray> // src, x, y0, v, s, ph
@@ -103,6 +122,16 @@ class IcarusArt(private val map: IcarusMap) {
         }
     }
 
+    /** Feeds the accelerometer's x and y. Only changes from the resting pose move him. */
+    fun tilt(x: Float, y: Float) {
+        if (rawX.isNaN()) {
+            restX = x
+            restY = y
+        }
+        rawX = x
+        rawY = y
+    }
+
     fun update(dt: Float, rush: Float = 0f) {
         if (draw < 1f) {
             draw = min(1f, draw + dt / drawSecs)
@@ -114,6 +143,13 @@ class IcarusArt(private val map: IcarusMap) {
         infer += ((if (mood.working) 1f else 0f) - infer) * e(4f)
         volume += ((if (mood.voice) 1f else 0f) - volume) * e(4f)
         fallK += (1f - fallK) * e(3f)
+        if (!rawX.isNaN()) {
+            // slides toward the low side, like the aura; a pose that is held becomes the new rest
+            lookX += (tanh((restX - rawX) / TILT_RANGE) - lookX) * e(7f)
+            lookY += (tanh((rawY - restY) / TILT_RANGE) - lookY) * e(7f)
+            restX += (rawX - restX) * e(0.25f)
+            restY += (rawY - restY) * e(0.25f)
+        }
         t += dt
         mt += dt
         drift += dt * fallAmt * (1 + infer * 1.1f)
@@ -142,14 +178,18 @@ class IcarusArt(private val map: IcarusMap) {
         if (alpha < 0.01f || ramp.size < 4) return
         val w = scope.size.width
         val h = scope.size.height
-        val p = pose(w, h)
+        val dp = dotPx / ICARUS_DOT_DP
+        val p = pose(w, h).let {
+            Pose(it.x + lookX * BODY_SHIFT_DP * dp, it.y + lookY * BODY_SHIFT_DP * dp, it.s)
+        }
         buckets.forEach { it.clear() }
 
         val f = fallAmt * fallK
         val sway = sin(drift * 0.53f) * 12 * f
         val bob = sin(t * 0.72f) * 13 * fallAmt + gust * 34
         val roll = sin(drift * 0.44f) * 0.04f * fallAmt + sin(drift * 0.37f) * 0.06f * f
-        val yaw = sin(drift * 0.11f) * 0.24f * fallAmt
+        val yaw = sin(drift * 0.11f) * 0.24f * fallAmt - lookX * 0.2f
+        val pitch = lookY * 0.2f // his near parts slide further than his far ones
         val cr = cos(roll)
         val sr = sin(roll)
         val cy = cos(yaw)
@@ -170,7 +210,7 @@ class IcarusArt(private val map: IcarusMap) {
             val b = y * cr - x * sr
             val persp = 1300f / (1300f - (z * cy + a * sy))
             out[0] = p.x + ((a * cy - z * sy) * persp + sway) * p.s
-            out[1] = p.y + (b * persp + bob) * p.s
+            out[1] = p.y + ((b + z * pitch) * persp + bob) * p.s
         }
 
         fun dot(x: Float, y: Float, l: Float, heat: Float = 0f) {
@@ -184,12 +224,16 @@ class IcarusArt(private val map: IcarusMap) {
 
         // the air rushing up past him: the camera falls with him
         if (fallAmt > 0.15f) {
+            val m = AIR_NEAR_DP * dp // spread past the edges, so sliding never bares one
             for (a in air4) {
-                val yy = (1 - (((a[1] + air * a[3] * (0.03f + a[2] * 0.09f)) % 1f + 1f) % 1f)) * h * 1.1f
+                val shift = (AIR_FAR_DP + (AIR_NEAR_DP - AIR_FAR_DP) * a[2]) * dp
+                val xx = a[0] * (w + 2 * m) - m + lookX * shift
+                val yy = (1 - (((a[1] + air * a[3] * (0.03f + a[2] * 0.09f)) % 1f + 1f) % 1f)) *
+                    (h * 1.1f + 2 * m) - m + lookY * shift
                 val n = (1 + (a[2] * 4 + gust * 6 * (0.4f + a[2])) * a[3]).toInt()
                 for (k in 0 until n) {
                     val l = fallAmt * (0.1f + a[2] * 0.13f) * (1 - k.toFloat() / n) * 1.6f
-                    dot(a[0] * w, yy + k * dotPx, l)
+                    dot(xx, yy + k * dotPx, l)
                 }
             }
         }
@@ -259,13 +303,14 @@ class IcarusArt(private val map: IcarusMap) {
             val ca = cos(a)
             val sa = sin(a)
             val ro = 0.35f + 0.65f * abs(sin(t * 0.8f + sf[5]))
+            val near = FEATHER_SHIFT_DP * sf[4] * dp // on top of the body's: they float in front
             val stride = if (sf[4] < 0.8f) 2 else 1
             var k = 0
             while (k < cnt) {
                 val fx = (src[k * 3] - mx) * sf[4]
                 val fy = (src[k * 3 + 1] - my) * sf[4] * ro
-                val px = p.x + (sf[1] - 358 + sin(t * 0.5f + sf[5]) * 26 + fx * ca - fy * sa) * p.s
-                val py = p.y + (470 - u * 900 + fx * sa + fy * ca) * p.s
+                val px = p.x + (sf[1] - 358 + sin(t * 0.5f + sf[5]) * 26 + fx * ca - fy * sa) * p.s + lookX * near
+                val py = p.y + (470 - u * 900 + fx * sa + fy * ca) * p.s + lookY * near
                 dot(px, py, (0.25f + 0.5f * src[k * 3 + 2]) * fade)
                 k += stride
             }

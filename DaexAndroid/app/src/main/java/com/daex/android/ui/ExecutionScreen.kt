@@ -183,7 +183,9 @@ fun ExecutionScreen(
     var tiltX by remember { mutableFloatStateOf(0f) }
     var tiltY by remember { mutableFloatStateOf(0f) }
     
-    DisposableEffect(isAuraEnabled, accelerometer) {
+    val icarus = rememberIcarusArt(running = isAuraEnabled)
+
+    DisposableEffect(isAuraEnabled, accelerometer, icarus) {
         if (!isAuraEnabled || accelerometer == null) return@DisposableEffect onDispose {}
         
         val listener = object : SensorEventListener {
@@ -193,6 +195,7 @@ fun ExecutionScreen(
                     val rawY = it.values[1]
                     tiltX = tiltX + 0.1f * (rawX - tiltX)
                     tiltY = tiltY + 0.1f * (rawY - tiltY)
+                    icarus?.tilt(rawX, rawY)
                 }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -375,7 +378,6 @@ fun ExecutionScreen(
     // Icarus falls behind the conversation (debug builds, which carry maps.png). He is the aura:
     // he works when the model works, burns on errors and while summarising, and speech ripples
     // through him. Off with the ambient aura setting.
-    val icarus = rememberIcarusArt(running = isAuraEnabled)
     val icarusMood = IcarusMood(
         working = isGenerating || isModelThinking || isReflecting || isVectorizing,
         burn = when {
