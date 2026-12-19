@@ -67,6 +67,16 @@ data class DeskSessionSections(
     val isEmpty: Boolean get() = needsYou.isEmpty() && working.isEmpty() && recent.isEmpty()
 }
 
+/**
+ * An agent by its task, which says more than `claude-301c1dfe`; by its [name] where the task isn't
+ * known, or is another's on the project too.
+ */
+fun List<DeskSession>.called(id: String?, name: String): String {
+    val agent = firstOrNull { it.id == id && it.isAgent && it.title.isNotBlank() } ?: return name
+    val shared = any { it.id != id && it.isAgent && it.root == agent.root && it.title == agent.title }
+    return if (shared) name else agent.title
+}
+
 object DeskSessions {
     private const val HTTP_OK = 200
     private const val MOST_DEEP = 4

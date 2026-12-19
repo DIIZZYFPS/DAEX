@@ -65,7 +65,7 @@ internal fun DeskContextBar(deskViewModel: DeskViewModel) {
             ) {
                 ContextTitle(if (teamShown) "team chat" else title(session, standing))
                 val readsOnly = (link as? DeskLink.Following)?.hello?.readsOnly == true
-                ContextLine(facts(project, standing.mode, readsOnly) + if (canChoose) "  ▾" else "")
+                ContextLine(facts(session, project, standing.mode, readsOnly) + if (canChoose) "  ▾" else "")
             }
             if (project.root != null) {
                 Choices(listOf(false to "chat", true to "team"), teamShown, deskViewModel::showTeam)
@@ -81,12 +81,18 @@ internal fun DeskContextBar(deskViewModel: DeskViewModel) {
 }
 
 private fun title(session: DeskSession?, standing: DeskViewModel.Standing): String = when {
-    session != null && session.isAgent -> session.name
+    session != null && session.isAgent -> session.title.ifBlank { session.name }
     standing.agent != null -> standing.agent
     else -> session?.title?.ifBlank { null } ?: "new chat"
 }
 
-private fun facts(project: DeskProjects.State, mode: String?, readsOnly: Boolean): String = listOfNotNull(
+private fun facts(
+    session: DeskSession?,
+    project: DeskProjects.State,
+    mode: String?,
+    readsOnly: Boolean
+): String = listOfNotNull(
+    session?.takeIf { it.isAgent && it.title.isNotBlank() }?.name,
     project.label ?: "no project".takeIf { project.supported },
     // Icarus may only read himself and still hand work to agents, so the mode says more.
     mode?.let(DeskConversation::modeWords) ?: DesignTokens.Words.READ_ONLY.takeIf { readsOnly }

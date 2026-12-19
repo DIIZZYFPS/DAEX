@@ -79,6 +79,20 @@ class DeskSessionsTest {
         assertEquals(emptyList<DeskSession>(), DeskSessions.team(sessions, null))
     }
 
+    @Test
+    fun `an agent goes by its task, and by its name where that says too little`() {
+        val sessions = listOf(
+            chat("a"),
+            agent("1", "a").copy(title = "Fix the login test"),
+            agent("2", "a").copy(title = "same"),
+            agent("3", "a").copy(title = "same"),
+            agent("4", "a").copy(title = "")
+        )
+        fun called(id: String?) = sessions.called(id, "its-name")
+        assertEquals("Fix the login test", called("1"))
+        assertEquals(List(5) { "its-name" }, listOf("2", "3", "4", "gone", null).map(::called))
+    }
+
     private val led = listOf(
         chat("a").copy(used = "1h", budget = "1h of 2h"),
         agent("lead", "a").copy(role = "lead", name = "backend", active = 5.0),

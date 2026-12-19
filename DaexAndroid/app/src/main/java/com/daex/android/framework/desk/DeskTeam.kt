@@ -1,7 +1,12 @@
 package com.daex.android.framework.desk
 
 /** Someone on the project's channel: `user`, `icarus`, or an agent by its name. */
-data class DeskParty(val name: String, val session: String?) {
+data class DeskParty(
+    val name: String,
+    val session: String?,
+    /** What to show for it. */
+    val title: String = name
+) {
     val isUser: Boolean get() = name == "user"
     val isIcarus: Boolean get() = name == "icarus"
 }
@@ -21,6 +26,12 @@ data class DeskTeamMessage(
     val approval: Boolean = false
 ) {
     val waitsForUser: Boolean get() = approval && kind == "ask"
+}
+
+/** With its agents called by their tasks. */
+fun DeskTeamMessage.titled(sessions: List<DeskSession>): DeskTeamMessage {
+    fun DeskParty.titled() = copy(title = sessions.called(session, name))
+    return copy(from = from.titled(), to = to.titled())
 }
 
 /**

@@ -42,6 +42,7 @@ import com.daex.android.framework.desk.DeskParty
 import com.daex.android.framework.desk.DeskSession
 import com.daex.android.framework.desk.DeskSessions
 import com.daex.android.framework.desk.DeskTeamMessage
+import com.daex.android.framework.desk.titled
 import com.daex.android.ui.components.HAIRLINE_DP
 import com.daex.android.ui.components.hairline
 import com.daex.android.ui.theme.DaexTheme
@@ -83,7 +84,7 @@ internal fun DeskTeamChat(deskViewModel: DeskViewModel) {
                 }
             }
             items(messages, key = { it.id }) { message ->
-                TeamLine(message) { party ->
+                TeamLine(message.titled(sessions.orEmpty())) { party ->
                     val session = party.session ?: return@TeamLine
                     // An agent whose session was erased is still named here.
                     if (sessions.orEmpty().any { it.id == session }) deskViewModel.open(session)
@@ -132,7 +133,21 @@ private fun Roster(team: List<DeskSession>, onOpen: (String) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     StateMark(agent)
-                    BasicText(agent.name, maxLines = 1, style = DaexTheme.typography.mono.copy(color = tones.white))
+                    BasicText(
+                        agent.title.ifBlank { agent.name },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = DaexTheme.typography.mono.copy(color = tones.white)
+                    )
+                }
+                // What @ calls it.
+                if (agent.title.isNotBlank()) {
+                    BasicText(
+                        agent.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = DaexTheme.typography.mono.copy(color = tones.soft, lineHeight = 18.sp)
+                    )
                 }
                 BasicText(
                     text = agent.atWork(DeskSessions.waitsForAgents(agent, team)),
@@ -198,7 +213,7 @@ private fun TeamLine(message: DeskTeamMessage, onOpen: (DeskParty) -> Unit) {
     }
 }
 
-/** "Icarus gives claude-301c a task · 14:02". Tapping it opens the agent's session. */
+/** "Icarus gives Fix the login test a task · 14:02". Tapping it opens the agent's session. */
 @Composable
 private fun TeamHeading(message: DeskTeamMessage, onOpen: (DeskParty) -> Unit) {
     val colors = DaexTheme.colors
@@ -227,10 +242,13 @@ private fun TeamHeading(message: DeskTeamMessage, onOpen: (DeskParty) -> Unit) {
     }
 }
 
+private const val TITLE_CHARS = 32
+
 private fun DeskParty.called(): String = when {
     isUser -> "you"
     isIcarus -> "Icarus"
-    else -> name
+    title.length > TITLE_CHARS -> title.take(TITLE_CHARS - 1).trimEnd() + "…"
+    else -> title
 }
 
 /** The heading as a sentence: what the sender does, and the rest after who it's to. */

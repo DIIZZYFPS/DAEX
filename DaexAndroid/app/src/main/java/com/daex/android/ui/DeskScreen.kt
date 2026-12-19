@@ -45,7 +45,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.daex.android.framework.Message
+import com.daex.android.framework.desk.DeskApprovals
 import com.daex.android.framework.desk.DeskLink
+import com.daex.android.framework.desk.DeskSession
+import com.daex.android.framework.desk.called
 import com.daex.android.ui.components.ChatTopBar
 import com.daex.android.ui.components.MessageLine
 import com.daex.android.ui.components.Place
@@ -171,11 +174,16 @@ private fun DeskConnect(deskViewModel: DeskViewModel, link: DeskLink, editing: B
     )
 }
 
+/** With its agent called by its task. */
+private fun DeskApprovals.Request.titled(sessions: List<DeskSession>) =
+    copy(worker = worker?.let { it.copy(name = sessions.called(it.session, it.name)) })
+
 /** The oldest request waiting for a person, if any; the rest wait behind it. */
 @Composable
 private fun PendingApproval(deskViewModel: DeskViewModel) {
     val approvals by deskViewModel.approvals.collectAsState()
     val alike by deskViewModel.alike.collectAsState()
+    val sessions by deskViewModel.sessions.collectAsState()
     AnimatedContent(
         targetState = approvals.firstOrNull(),
         contentKey = { it?.id },
@@ -186,9 +194,9 @@ private fun PendingApproval(deskViewModel: DeskViewModel) {
     ) { request ->
         if (request == null) return@AnimatedContent
         ApprovalCard(
-            request = request,
+            request = request.titled(sessions.orEmpty()),
             more = approvals.size - 1,
-            alike = alike,
+            alike = alike.map { it.titled(sessions.orEmpty()) },
             onOpen = request.worker?.let { worker -> { deskViewModel.open(worker.session) } }
         ) { answer ->
             val ids = listOf(request.id) + if (answer.alike) alike.map { it.id } else emptyList()
