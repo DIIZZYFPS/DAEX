@@ -222,4 +222,92 @@ class DeskClientTest {
         val following = await { client.link.first { it is DeskLink.Following } } as DeskLink.Following
         assertEquals("s_2", following.hello.session)
     }
+
+    private fun team(id: Int, text: String) =
+        """{"v":1,"id":$id,"stream":"project:/p","type":"team.message","data":{"kind":"note",""" +
+            """"from":{"name":"icarus","session":"s_1"},"to":{"name":"user","session":null},"text":"$text"}}"""
+
+    @Test
+    fun `another session is followed from its beginning, and kept through a drop`() {
+        val first = portal { ws ->
+            ws.send(hello(session = "s_1"))
+            ws.send(status(9, "old"))
+        }
+        val second = portal { ws ->
+            ws.send(hello(session = "s_2"))
+            ws.send(status(3, "other"))
+        }
+        val third = portal { ws -> ws.send(hello(session = "s_2")) }
+        client.connect(address)
+        first.next()
+        await { client.events.take(2).toList() }
+
+        client.follow("s_2")
+        val asked = second.next()
+        assertTrue(asked.contains("\"session\":\"s_2\"") && asked.contains("\"since\":0"))
+        val events = await { client.events.take(3).toList() }
+        assertEquals(listOf(DeskProtocol.LOCAL_RESET, "hello", "status"), events.map { it.type })
+
+        second.socket!!.close(1001, "going away")
+        val again = third.next()
+        assertTrue(again.contains("\"session\":\"s_2\"") && again.contains("\"since\":3"))
+    }
+
+    @Test
+    fun `a new session is asked for once, then followed by its id`() {
+        val first = portal { ws -> ws.send(hello(session = "s_1")) }
+        val second = portal { ws -> ws.send(hello(session = "s_new")) }
+        val third = portal { ws -> ws.send(hello(session = "s_new")) }
+        client.connect(address)
+        first.next()
+        await { client.events.first() }
+
+        client.startNew()
+        assertTrue(second.next().contains("\"new\":true"))
+        await { client.events.take(2).toList() }
+        second.socket!!.close(1001, "going away")
+        val again = third.next()
+        assertTrue(again.contains("\"session\":\"s_new\"") && !again.contains("\"new\""))
+    }
+
+    @Test
+    fun `a session deleted on the desktop gives way to the latest one`() {
+        val gone = portal { ws ->
+            val data = """{"turn":null,"code":"protocol","message":"no session s_9"}"""
+            ws.send("""{"v":1,"id":0,"type":"error","data":$data}""")
+            ws.close(1008, "no session")
+        }
+        val latest = portal { ws -> ws.send(hello(session = "s_1")) }
+        client.follow("s_9")
+        client.connect(address)
+        assertTrue(gone.next().contains("\"session\":\"s_9\""))
+        assertTrue(!latest.next().contains("\"session\""))
+        val following = await { client.link.first { it is DeskLink.Following } } as DeskLink.Following
+        assertEquals("s_1", following.hello.session)
+    }
+
+    @Test
+    fun `the team chat has ids of its own, and comes back after a drop`() {
+        val first = portal { ws ->
+            ws.send(hello())
+            ws.send(status(50, "reading a.py"))
+        }
+        val second = portal { ws -> ws.send(hello()) }
+        client.connect(address)
+        first.next()
+        await { client.events.take(2).toList() }
+
+        client.openTeam()
+        assertTrue(first.next().contains("\"type\":\"team.open\""))
+        first.socket!!.send(team(7, "a note")) // below the session's last id, and not a repeat
+        first.socket!!.send(team(7, "a note"))
+        first.socket!!.send(status(51, "reading b.py"))
+        val events = await { client.events.take(2).toList() }
+        assertEquals(listOf("team.message", "status"), events.map { it.type })
+
+        first.socket!!.close(1001, "going away")
+        assertTrue(second.next().contains("\"since\":51"))
+        val reopened = second.next()
+        assertTrue(reopened.contains("\"type\":\"team.open\"") && reopened.contains("\"since\":7"))
+    }
 }

@@ -18,6 +18,10 @@ class DeskApprovals {
         val risk: String,
         /** When it ends as no, as the Portal wrote it (ISO 8601). */
         val expires: String,
+        /** Another agent asks, in its own session; null when it's the one this chat is with. */
+        val worker: Worker? = null,
+        /** What kind of request it is, in words, where one answer may cover all of them. */
+        val kinds: String? = null,
         /** This phone answered and waits for the Portal to say how it ended. */
         val sent: Boolean = false,
         /** Why this phone's answer was refused, with what to do about it. */
@@ -25,7 +29,12 @@ class DeskApprovals {
     ) {
         /** Secret-looking paths, .git, deleting, sudo, pushing: no "always" for these. */
         val sensitive: Boolean get() = risk == "sensitive"
+
+        /** The Portal itself asks: the agents used up their budget, may they go on? */
+        val isBudget: Boolean get() = tool == "budget"
     }
+
+    data class Worker(val session: String, val name: String, val title: String)
 
     private val waiting = LinkedHashMap<String, Request>()
     private val ended = mutableSetOf<String>()
@@ -33,6 +42,18 @@ class DeskApprovals {
 
     /** Oldest first: the one to answer is the first. */
     val pending: List<Request> get() = waiting.values.toList()
+
+    /**
+     * Others that want the same kind of thing as the first, which one answer may cover. Only what
+     * can be read in full is among them, as on the desktop: nobody allows what they couldn't see.
+     */
+    val alike: List<Request>
+        get() {
+            val first = pending.firstOrNull()?.takeIf { it.kinds != null && !it.sensitive } ?: return emptyList()
+            return pending.drop(1).filter {
+                it.kinds == first.kinds && it.tool == first.tool && it.risk == first.risk && "…" !in it.summary
+            }.take(MOST_ALIKE)
+        }
 
     /**
      * A request arrived. It comes again after every reconnect while it waits, so a known one
@@ -47,11 +68,29 @@ class DeskApprovals {
             summary = event.string("summary").orEmpty().ifBlank { event.string("tool").orEmpty() },
             detail = event.string("detail").orEmpty(),
             risk = event.string("risk").orEmpty(),
-            expires = event.string("expires").orEmpty()
+            expires = event.string("expires").orEmpty(),
+            worker = worker(event),
+            kinds = event.data.child("kinds")?.string("label")
         )
         waiting[id] = request
         summaries[id] = request.summary
         return request
+    }
+
+    private fun worker(event: DeskEvent): Worker? {
+        val who = event.data.child("worker")
+        val session = who?.string("session") ?: return null
+        val name = who.string("name").orEmpty()
+        return Worker(session, name, who.string("title") ?: name)
+    }
+
+    /**
+     * Connected again. What an agent waits for is only copied here, not logged, so an answer
+     * given meanwhile never arrives: forget those, the Portal sends again the ones still open.
+     */
+    fun reconnected() {
+        waiting.values.removeAll { it.worker != null }
+        waiting.replaceAll { _, request -> request.copy(sent = false) } // the answer may not have arrived
     }
 
     /** How a request ended, from the Portal; the line to keep in the conversation. */
@@ -59,7 +98,8 @@ class DeskApprovals {
         val id = event.string("id")?.takeIf { it !in ended } ?: return null
         ended += id
         waiting.remove(id)
-        val what = summaries[id] ?: "a request"
+        val who = worker(event)?.let { "${it.name}: " }.orEmpty()
+        val what = who + (summaries[id] ?: "a request")
         val by = event.string("by").orEmpty()
         val where = when (by) {
             "", "core" -> ""
@@ -67,11 +107,20 @@ class DeskApprovals {
             else -> " from $by"
         }
         return when (event.string("decision")) {
-            "approved" -> "approved$where${if (event.bool("always") == true) ", always" else ""}: $what"
+            "approved" -> "approved$where${alsoAllowed(event)}: $what"
             "denied" -> "denied$where: $what"
             "expired" -> "no answer in time, so no: $what"
             "cancelled" -> "dropped with the stop: $what"
             else -> null
+        }
+    }
+
+    private fun alsoAllowed(event: DeskEvent): String {
+        val granted = event.data.child("granted")?.string("label")
+        return when {
+            granted != null -> ", with all $granted"
+            event.bool("always") == true -> ", always"
+            else -> ""
         }
     }
 
@@ -106,6 +155,7 @@ class DeskApprovals {
     }
 
     private companion object {
+        const val MOST_ALIKE = 6
         const val MAY_NOT_APPROVE = "may not approve"
     }
 }

@@ -46,6 +46,11 @@ private fun MessageAction(text: String, active: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** Icarus's colour is only for Icarus, also where he is the one who asks. */
+@Composable
+private fun speakerColor(speaker: String?, other: Color): Color =
+    if (speaker == DesignTokens.Words.ICARUS) DaexTheme.colors.icarus else other
+
 @Composable
 fun MessageLine(
     message: Message,
@@ -55,7 +60,9 @@ fun MessageLine(
     activePermission: PermissionRequest? = null,
     isSpeaking: Boolean = false,
     onSpeak: (() -> Unit)? = null,
-    onTogglePin: (() -> Unit)? = null
+    onTogglePin: (() -> Unit)? = null,
+    /** Who says it, when it's neither you nor Icarus (the desktop's other agents). */
+    speaker: String? = null
 ) {
     val tones = DaexTheme.colors.tones
 
@@ -65,7 +72,7 @@ fun MessageLine(
     }
 
     if (message.role == "user") {
-        SpeakerRow(label = DesignTokens.Words.YOU, labelColor = tones.soft) {
+        SpeakerRow(label = speaker ?: DesignTokens.Words.YOU, labelColor = speakerColor(speaker, tones.soft)) {
             BasicText(
                 text = message.content,
                 style = DaexTheme.typography.body1.copy(color = tones.soft, fontSize = 15.sp, lineHeight = 22.sp)
@@ -82,7 +89,10 @@ fun MessageLine(
     }
 
     val isLive = isGenerating && isLastModel
-    SpeakerRow(label = DesignTokens.Words.ICARUS, labelColor = DaexTheme.colors.icarus) {
+    SpeakerRow(
+        label = speaker ?: DesignTokens.Words.ICARUS,
+        labelColor = if (speaker == null) DaexTheme.colors.icarus else tones.soft
+    ) {
         if (!message.thoughtContent.isNullOrEmpty()) {
             ThoughtLine(message = message, isLive = isLive)
         }

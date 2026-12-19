@@ -1,12 +1,30 @@
 package com.daex.android.ui
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -16,61 +34,36 @@ import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.*
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import com.daex.android.ui.viewmodels.AudioSessionViewModel
-import com.daex.android.ui.viewmodels.ChatViewModel
-import com.daex.android.ui.viewmodels.SettingsViewModel
-import com.daex.android.ui.viewmodels.TtsViewModel
-import com.daex.android.domain.ModelBank
 import com.daex.android.data.ModelManager
-import com.daex.android.ui.viewmodels.ModelStatus
-import com.daex.android.domain.PermissionRequest
-import com.daex.android.ui.viewmodels.VoiceState
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.ui.draw.alpha
-import com.daex.android.ui.components.*
-import com.daex.android.framework.BackendType
+import com.daex.android.domain.ModelBank
 import com.daex.android.framework.Message
+import com.daex.android.ui.components.*
+import com.daex.android.ui.components.ChatTopBar
+import com.daex.android.ui.components.Place
 import com.daex.android.ui.icarus.ICARUS_DOT_DP
 import com.daex.android.ui.icarus.IcarusMood
 import com.daex.android.ui.icarus.rememberIcarusArt
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
 import com.daex.android.ui.theme.DaexTheme
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.unit.IntOffset
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.content.Context
+import com.daex.android.ui.viewmodels.AudioSessionViewModel
+import com.daex.android.ui.viewmodels.ChatViewModel
+import com.daex.android.ui.viewmodels.ModelStatus
+import com.daex.android.ui.viewmodels.SettingsViewModel
+import com.daex.android.ui.viewmodels.TtsViewModel
+import com.daex.android.ui.viewmodels.VoiceState
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalAnimationApi::class)
@@ -103,10 +96,12 @@ fun ExecutionScreen(
     ttsViewModel: TtsViewModel,
     settingsViewModel: SettingsViewModel,
     modelManager: ModelManager,
-    onBack: () -> Unit,
     onOpenGallery: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenDesk: (() -> Unit)? = null
+    onPlace: (Place) -> Unit,
+    onMenu: () -> Unit,
+    /** The saved prompts, which the sidebar opens over this screen. */
+    savedPromptsVisible: Boolean,
+    onSavedPromptsClose: () -> Unit
 ) {
     val messages by chatViewModel.messages.collectAsState()
     val activePermission by chatViewModel.activePermission.collectAsState()
@@ -124,7 +119,6 @@ fun ExecutionScreen(
     val attachedFiles by chatViewModel.attachedFiles.collectAsState()
     val downloadedModelIds by settingsViewModel.downloadedModelIds.collectAsState()
     var documentLibraryVisible by remember { mutableStateOf(false) }
-    var savedPromptLibraryVisible by remember { mutableStateOf(false) }
     val pinnedMessages by chatViewModel.pinnedMessages.collectAsState()
     val isAuraEnabled by settingsViewModel.isAuraEnabled.collectAsState()
     val voiceState by audioSessionViewModel.voiceState.collectAsState()
@@ -302,9 +296,7 @@ fun ExecutionScreen(
         label = "WavePhase"
     )
 
-    var sidebarVisible by remember { mutableStateOf(false) }
     var selectorVisible by remember { mutableStateOf(false) }
-    var backendMenuExpanded by remember { mutableStateOf(false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -499,180 +491,24 @@ fun ExecutionScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .windowInsetsPadding(WindowInsets.ime)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = 1f - liveOverlayAlpha }
-                    .padding(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 12.dp)
-            ) {
-                BasicText(
-                    text = "☰",
-                    style = DaexTheme.typography.h2.copy(color = DaexTheme.colors.primary),
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .clickable {
-                            settingsViewModel.triggerHapticFeedback(context)
-                            sidebarVisible = true
-                        }
-                        .padding(8.dp)
+            Column(modifier = Modifier.graphicsLayer { alpha = 1f - liveOverlayAlpha }) {
+                ChatTopBar(
+                    place = Place.PHONE,
+                    onPlace = onPlace,
+                    onMenu = {
+                        settingsViewModel.triggerHapticFeedback(context)
+                        onMenu()
+                    },
+                    onNew = chatViewModel::clearMessages,
+                    canStartNew = messages.isNotEmpty() && !isGenerating
                 )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable {
-                            if (!isGenerating && !isReflecting && !isVectorizing) {
-                                settingsViewModel.triggerHapticFeedback(context)
-                                selectorVisible = true
-                            }
-                        }
-                ) {
-                    BasicText(
-                        text = "DAEX", 
-                        style = DaexTheme.typography.h1.copy(
-                            color = DaexTheme.colors.onBackground,
-                            fontSize = 16.sp,
-                            letterSpacing = 2.sp
-                        )
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BasicText(
-                            text = currentModel?.name ?: "select engine",
-                            style = DaexTheme.typography.mono.copy(
-                                color = DaexTheme.colors.primary.copy(alpha = if (currentModel != null) 0.6f else 0.4f),
-                                fontSize = 8.sp
-                            )
-                        )
-                        val canChangeModel = !isGenerating && !isReflecting && !isVectorizing
-                        if (canChangeModel) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            BasicText(
-                                text = "▾",
-                                style = DaexTheme.typography.mono.copy(
-                                    color = DaexTheme.colors.primary.copy(alpha = if (currentModel != null) 0.6f else 0.4f),
-                                    fontSize = 8.sp
-                                )
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier.align(Alignment.CenterEnd)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(DaexTheme.colors.primary.copy(alpha = 0.08f))
-                            .border(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                            .clickable { 
-                                if (modelStatus == ModelStatus.READY && !isGenerating && !isReflecting && !isVectorizing) {
-                                    backendMenuExpanded = true 
-                                }
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(statusColor)
-                        )
-                        val showBadgeDropdown = modelStatus == ModelStatus.READY && !isGenerating && !isReflecting && !isVectorizing
-                        BasicText(
-                            text = statusBadgeText + if (showBadgeDropdown) " ▾" else "",
-                            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.onSurface, fontSize = 10.sp)
-                        )
-                    }
-
-                    if (backendMenuExpanded) {
-                        Popup(
-                            alignment = Alignment.TopEnd,
-                            offset = IntOffset(x = 0, y = 110),
-                            onDismissRequest = { backendMenuExpanded = false }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(170.dp)
-                                    .height(IntrinsicSize.Min)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .graphicsLayer {
-                                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                                renderEffect = android.graphics.RenderEffect
-                                                    .createBlurEffect(15f, 15f, android.graphics.Shader.TileMode.DECAL)
-                                                    .asComposeRenderEffect()
-                                            }
-                                        }
-                                        .background(DaexTheme.colors.surface.copy(alpha = 0.85f))
-                                        .border(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                                )
-
-                                Column(modifier = Modifier.fillMaxWidth().padding(6.dp)) {
-                                    if (currentModel == null || currentModel!!.supportedBackends.contains(BackendType.CPU)) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    backendMenuExpanded = false
-                                                    settingsViewModel.setBackend(BackendType.CPU)
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else Color.Transparent))
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            BasicText(text = "CPU", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.CPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.CPU) FontWeight.Bold else FontWeight.Normal))
-                                        }
-                                    }
-                                    if (currentModel == null || currentModel!!.supportedBackends.contains(BackendType.GPU)) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    backendMenuExpanded = false
-                                                    settingsViewModel.setBackend(BackendType.GPU)
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else Color.Transparent))
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            BasicText(text = "GPU offload", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.GPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.GPU) FontWeight.Bold else FontWeight.Normal))
-                                        }
-                                    }
-                                    if (currentModel == null || currentModel!!.supportedBackends.contains(BackendType.NPU)) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    backendMenuExpanded = false
-                                                    settingsViewModel.setBackend(BackendType.NPU)
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else Color.Transparent))
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            BasicText(text = "NPU acceleration", style = DaexTheme.typography.body2.copy(color = if (selectedBackend == BackendType.NPU) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = if (selectedBackend == BackendType.NPU) FontWeight.Bold else FontWeight.Normal))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                val canSwitch = !isGenerating && !isReflecting && !isVectorizing
+                EngineLine(currentModel, statusBadgeText, statusColor, canSwitch) {
+                    settingsViewModel.triggerHapticFeedback(context)
+                    selectorVisible = true
                 }
             }
-            
+
             if (!isModelReady) {
                 Column(
                     modifier = Modifier
@@ -705,8 +541,13 @@ fun ExecutionScreen(
                             }
                         }
                         else -> {
-                            Box(modifier = Modifier.fillMaxWidth().clickable { (currentModel ?: selectedModel).let { settingsViewModel.loadModel(it) } }, contentAlignment = Alignment.Center) {
-                                BasicText(text = "engine not loaded, tap to load", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
+                            // Loading an engine that isn't here would start a download of gigabytes.
+                            val wanted = currentModel ?: selectedModel
+                            val none = !wanted.isRemote && wanted.id !in downloadedModelIds
+                            Box(modifier = Modifier.fillMaxWidth().clickable {
+                                if (none) onOpenGallery() else settingsViewModel.loadModel(wanted)
+                            }, contentAlignment = Alignment.Center) {
+                                BasicText(text = if (none) "${wanted.shortName} isn't on this phone, tap to get an engine" else "engine not loaded, tap to load", style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp))
                             }
                         }
                     }
@@ -1129,46 +970,23 @@ fun ExecutionScreen(
 
         var memoryEditorVisible by remember { mutableStateOf(false) }
 
-        ModelSelectorModal(
+        EnginePicker(
             visible = selectorVisible,
-            onClose = { selectorVisible = false },
-            onSelect = { 
-                settingsViewModel.triggerHapticFeedback(context)
-                selectedModel = it
+            settingsViewModel = settingsViewModel,
+            onPicked = { selectedModel = it },
+            onOpenEngines = {
                 selectorVisible = false
-                settingsViewModel.loadModel(it)
+                onOpenGallery()
             },
-            onOpenMarketplace = { selectorVisible = false; onOpenGallery() },
-            downloadedModelIds = downloadedModelIds,
-            onDelete = { settingsViewModel.deleteModel(it) },
-            onOpenDesk = onOpenDesk?.let { open -> { selectorVisible = false; open() } },
-            onUseDesktopModel = {
-                settingsViewModel.triggerHapticFeedback(context)
-                selectedModel = com.daex.android.domain.ModelBank.deskModel
-                selectorVisible = false
-                settingsViewModel.loadModel(com.daex.android.domain.ModelBank.deskModel)
-            }
-        )
-
-        Sidebar(
-            visible = sidebarVisible,
-            onClose = { sidebarVisible = false },
-            onNewConversation = { sidebarVisible = false; chatViewModel.clearMessages() },
-            onOpenSettings = { sidebarVisible = false; onOpenSettings() },
-            onOpenGallery = onOpenGallery,
-            onOpenSavedPrompts = {
-                chatViewModel.refreshPinnedMessages()
-                savedPromptLibraryVisible = true
-            },
-            chatViewModel = chatViewModel
+            onClose = { selectorVisible = false }
         )
 
         SavedPromptLibraryModal(
-            visible = savedPromptLibraryVisible,
-            onClose = { savedPromptLibraryVisible = false },
+            visible = savedPromptsVisible,
+            onClose = onSavedPromptsClose,
             pinnedMessages = pinnedMessages,
             onUsePrompt = { msg ->
-                savedPromptLibraryVisible = false
+                onSavedPromptsClose()
                 settingsViewModel.triggerHapticFeedback(context)
                 if (isModelReady && !isGenerating) {
                     chatViewModel.clearMessages()

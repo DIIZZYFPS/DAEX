@@ -95,15 +95,6 @@ class DeskConversationTest {
     }
 
     @Test
-    fun `a question that couldn't be sent says so`() {
-        val c = conversation()
-        c.asked("local", "hello?")
-        c.notSent("local", "not sent")
-        assertEquals(listOf("hello?", "not sent"), c.lines.map { it.text })
-        assertFalse(c.isBusy)
-    }
-
-    @Test
     fun `unknown event types are ignored`() {
         val c = conversation()
         c.apply(event("presence.join", """{"device":"tablet"}"""))
@@ -194,5 +185,102 @@ class DeskConversationTest {
         c.apply(event("hello", """{"session":"s_1","root":"/home/u/proj","hands":["read"]}""", id = 0))
         assertFalse(c.projects.state.supported)
         assertEquals("proj", c.projects.state.label)
+    }
+
+    @Test
+    fun `a report from an agent starts a turn that nobody asked`() {
+        val c = conversation()
+        c.apply(
+            event(
+                "team.report",
+                """{"turn":4,"messages":[{"name":"claude-1","title":"Claude Code","kind":"done","text":"Fixed\nit."}]}"""
+            )
+        )
+        assertEquals(4, c.currentTurn)
+        assertEquals("claude-1 is done: Fixed it.", c.lines.single().text)
+        c.apply(event("message.final", """{"turn":4,"text":"Claude fixed it.","done":true}""", id = 2))
+        assertFalse(c.isBusy)
+    }
+
+    @Test
+    fun `in an agent's session the speakers are named`() {
+        val c = DeskConversation()
+        val hello = """{"session":"s_2","connection":"k_me","parent":"s_1","mode":"auto",""" +
+            """"agent":{"name":"claude","title":"Claude Code"},"last":0}"""
+        c.apply(event("hello", hello, id = 0))
+        c.apply(event("message.user", """{"turn":1,"text":"fix it","ref":"icarus:1","connection":null}"""))
+        c.apply(event("message.final", """{"turn":1,"text":"done","done":true}""", id = 2))
+        assertEquals("s_1", c.parent)
+        assertEquals(listOf("ICARUS", "Claude Code"), c.lines.map { it.speaker })
+        assertEquals(setOf("q:1", "a:1"), c.speakers().keys)
+    }
+
+    @Test
+    fun `a question whose end was lost doesn't stay busy after the replay`() {
+        val c = DeskConversation()
+        c.apply(event("hello", """{"session":"s_1","connection":"k","turns":[3],"last":12}""", id = 0))
+        c.apply(event("message.user", """{"turn":1,"text":"lost"}""", id = 10))
+        c.apply(event("message.user", """{"turn":3,"text":"running"}""", id = 12))
+        assertEquals(setOf(3), c.busyTurns)
+        c.apply(event("message.user", """{"turn":4,"text":"live"}""", id = 13))
+        assertEquals(setOf(3, 4), c.busyTurns)
+    }
+
+    private val agentAsks = """{"id":"a_9","turn":2,"tool":"run_command","summary":"run x","detail":"$ x",""" +
+        """"risk":"execute","expires":"","kinds":{"ids":["net"],"label":"commands that use the internet"},""" +
+        """"worker":{"session":"s_2","name":"claude-1","title":"Claude Code"}}"""
+
+    @Test
+    fun `an agent's request says who asks and what else may be allowed`() {
+        val c = conversation()
+        c.apply(event("approval.request", agentAsks, id = 0))
+        val request = c.approvals.pending.single()
+        assertEquals("claude-1", request.worker?.name)
+        assertEquals("commands that use the internet", request.kinds)
+        val decided = """{"id":"a_9","turn":2,"decision":"approved","by":"diizzy",""" +
+            """"worker":{"session":"s_2","name":"claude-1","title":"Claude Code"},""" +
+            """"granted":{"scope":"team","ids":["net"],"label":"commands that use the internet"}}"""
+        c.apply(event("approval.decision", decided, id = 0))
+        assertTrue(c.approvals.pending.isEmpty())
+        assertEquals(
+            "approved from diizzy, with all commands that use the internet: claude-1: run x",
+            c.lines.last().text
+        )
+    }
+
+    @Test
+    fun `an agent's request answered while away doesn't wait for ever`() {
+        val c = conversation()
+        c.apply(event("approval.request", agentAsks, id = 0))
+        c.apply(event("hello", """{"session":"s_1","connection":"k_2","last":0}""", id = 0))
+        assertTrue(c.approvals.pending.isEmpty())
+    }
+
+    private fun wants(id: String, summary: String, kinds: String = "commands", risk: String = "execute") = event(
+        "approval.request",
+        """{"id":"$id","turn":1,"tool":"run_command","summary":"$summary","detail":"","risk":"$risk",""" +
+            """"expires":"","kinds":{"ids":["x"],"label":"$kinds"}}""",
+        id = 0
+    )
+
+    @Test
+    fun `only requests of the same kind that can be read in full are answered together`() {
+        val c = conversation()
+        c.apply(wants("a_1", "run x"))
+        c.apply(wants("a_2", "run y"))
+        c.apply(wants("a_3", "run a long…"))
+        c.apply(wants("a_4", "fetch z", kinds = "commands that use the internet"))
+        c.apply(wants("a_5", "run w", risk = "sensitive"))
+        assertEquals(listOf("a_2"), c.approvals.alike.map { it.id })
+    }
+
+    @Test
+    fun `the Portal's question about the budget is told apart`() {
+        val c = conversation()
+        val asks = """{"id":"a_1","turn":null,"tool":"budget","summary":"let your agents go on","detail":"",""" +
+            """"risk":"execute","expires":""}"""
+        c.apply(event("approval.request", asks, id = 0))
+        assertTrue(c.approvals.pending.single().isBudget)
+        assertTrue(c.approvals.alike.isEmpty())
     }
 }

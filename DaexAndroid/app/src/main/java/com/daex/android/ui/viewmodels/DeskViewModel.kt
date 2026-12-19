@@ -8,15 +8,22 @@ import com.daex.android.framework.desk.DeskAddress
 import com.daex.android.framework.desk.DeskApprovals
 import com.daex.android.framework.desk.DeskClient
 import com.daex.android.framework.desk.DeskConversation
+import com.daex.android.framework.desk.DeskEvent
 import com.daex.android.framework.desk.DeskLink
 import com.daex.android.framework.desk.DeskProjects
+import com.daex.android.framework.desk.DeskProtocol
+import com.daex.android.framework.desk.DeskSession
+import com.daex.android.framework.desk.DeskSessions
+import com.daex.android.framework.desk.DeskTeam
+import com.daex.android.framework.desk.DeskTeamMessage
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 /**
  * The Desk conversation: the desktop agent followed over the Portal. Separate from ChatViewModel
@@ -25,11 +32,24 @@ import java.util.concurrent.TimeUnit
  */
 class DeskViewModel(
     private val preferences: DaexPreferences?,
-    clientFactory: (ViewModel) -> DeskClient = { vm -> DeskClient(defaultHttp(), vm.viewModelScope) }
+    private val http: OkHttpClient = defaultHttp(),
+    clientFactory: (ViewModel) -> DeskClient = { vm -> DeskClient(http, vm.viewModelScope) }
 ) : ViewModel() {
+
+    /** What the Desk screen shows of the session followed, besides the conversation itself. */
+    data class Standing(
+        /** Who answers, in another agent's session; null when it's Icarus. */
+        val agent: String? = null,
+        val parent: String? = null,
+        val mode: String? = null,
+        /** Speaker labels by message id, where it isn't you or Icarus. */
+        val speakers: Map<String, String> = emptyMap()
+    )
 
     private val client = clientFactory(this)
     private val conversation = DeskConversation()
+    private val team = DeskTeam()
+    private val listHttp = http.newBuilder().callTimeout(LIST_SECONDS, TimeUnit.SECONDS).build()
 
     val link: StateFlow<DeskLink> = client.link
 
@@ -44,10 +64,45 @@ class DeskViewModel(
     /** Requests waiting for a person, oldest first. */
     val approvals: StateFlow<List<DeskApprovals.Request>> = _approvals.asStateFlow()
 
+    /** Those that the answer to the first may cover as well. */
+    private val _alike = MutableStateFlow<List<DeskApprovals.Request>>(emptyList())
+    val alike: StateFlow<List<DeskApprovals.Request>> = _alike
+
     private val _project = MutableStateFlow(DeskProjects.State())
 
     /** The project open in the desktop's conversation, and the ones that may be opened. */
     val project: StateFlow<DeskProjects.State> = _project.asStateFlow()
+
+    private val _standing = MutableStateFlow(Standing())
+    val standing: StateFlow<Standing> = _standing.asStateFlow()
+
+    private val _sessions = MutableStateFlow<List<DeskSession>?>(null)
+
+    /** Every session on the desktop, as last listed; null until then. */
+    val sessions: StateFlow<List<DeskSession>?> = _sessions.asStateFlow()
+
+    private val _sessionId = MutableStateFlow<String?>(null)
+
+    /** The session followed, or being opened. */
+    val sessionId: StateFlow<String?> = _sessionId.asStateFlow()
+
+    private val _teamMessages = MutableStateFlow<List<DeskTeamMessage>>(emptyList())
+    val teamMessages: StateFlow<List<DeskTeamMessage>> = _teamMessages.asStateFlow()
+
+    private val _teamNotice = MutableStateFlow<String?>(null)
+
+    /** Why something said in the team chat went nowhere, until something else is said. */
+    val teamNotice: StateFlow<String?> = _teamNotice.asStateFlow()
+
+    private val _teamShown = MutableStateFlow(false)
+
+    /** The team chat is shown instead of the conversation. */
+    val teamShown: StateFlow<Boolean> = _teamShown.asStateFlow()
+
+    private val _editingAddress = MutableStateFlow(false)
+
+    /** The address panel is open over the conversation. */
+    val editingAddress: StateFlow<Boolean> = _editingAddress.asStateFlow()
 
     private val _address = MutableStateFlow("")
     val address: StateFlow<String> = _address.asStateFlow()
@@ -55,11 +110,26 @@ class DeskViewModel(
     init {
         viewModelScope.launch {
             client.events.collect { event ->
-                conversation.apply(event)
+                take(event)
                 publish()
             }
         }
     }
+
+    private fun take(event: DeskEvent) {
+        when (event.type) {
+            DeskProtocol.TEAM_CHANNEL, DeskProtocol.TEAM_MESSAGE -> return team.apply(event)
+            DeskProtocol.HELLO -> _sessionId.value = event.string("session")
+            DeskProtocol.LOCAL_RESET -> team.clear()
+            DeskProtocol.WORKER_STATUS, DeskProtocol.ERROR -> if (_teamShown.value && isRefusal(event)) {
+                _teamNotice.value = event.string("text") ?: event.string("message")
+            }
+        }
+        conversation.apply(event)
+    }
+
+    /** For this phone only, and not about a turn: something it sent was turned down. */
+    private fun isRefusal(event: DeskEvent) = event.id == 0L && event.int("turn") == null
 
     private val loaded = viewModelScope.launch {
         _address.value = preferences?.deskAddressFlow?.first().orEmpty()
@@ -76,6 +146,50 @@ class DeskViewModel(
     /** Leaves the link (the Desk screen closed). The desktop keeps working; nothing is lost. */
     fun pause() = client.disconnect()
 
+    /** Keeps [sessions] current for as long as it's collected: while the Desk screen is visible. */
+    suspend fun watchSessions() {
+        while (true) {
+            val listed = DeskAddress.parse(_address.value)?.let { DeskSessions.fetch(it, listHttp) }
+            // Kept when a listing fails: the link says what's wrong, and the list is still true.
+            if (listed != null) _sessions.value = listed
+            delay(LIST_EVERY_MS)
+        }
+    }
+
+    /** Opens one of the desktop's sessions here. What others are looking at doesn't change. */
+    fun open(session: String) {
+        _teamShown.value = false
+        client.closeTeam()
+        if (session == _sessionId.value) return
+        _sessionId.value = session
+        client.follow(session)
+    }
+
+    /** Starts a session of its own on the desktop; the last one is kept. */
+    fun startNew() {
+        _teamShown.value = false
+        client.closeTeam()
+        _sessionId.value = null
+        client.startNew()
+    }
+
+    fun showTeam(shown: Boolean) {
+        _teamShown.value = shown
+        _teamNotice.value = null
+        if (shown) client.openTeam() else client.closeTeam()
+    }
+
+    /** Says something in the team chat: `@name words` to that agent, anything else to Icarus. */
+    fun say(text: String): Boolean {
+        val (to, words) = DeskTeam.addressed(text)
+        _teamNotice.value = null
+        return words.isNotEmpty() && client.say(to, words)
+    }
+
+    fun editAddress(editing: Boolean) {
+        _editingAddress.value = editing
+    }
+
     /** Saves a new desktop address and connects to it. Returns what's wrong with it, or null. */
     fun setAddress(input: String): String? {
         val parsed = DeskAddress.parse(input)
@@ -87,24 +201,21 @@ class DeskViewModel(
         }
         if (parsed == null || problem != null) return problem
         _address.value = input.trim()
+        _editingAddress.value = false
+        _sessions.value = null
         viewModelScope.launch { preferences?.setDeskAddress(input) }
         client.disconnect()
         client.connect(parsed)
         return null
     }
 
-    fun send(text: String) {
+    /** Asks in the session followed. False when it didn't leave: there's no connection. */
+    fun send(text: String): Boolean {
         val question = text.trim()
-        if (question.isEmpty()) return
-        val ref = client.ask(question)
-        if (ref == null) {
-            val local = "local-${System.nanoTime()}"
-            conversation.asked(local, question)
-            conversation.notSent(local, "not sent: the desktop isn't connected")
-        } else {
-            conversation.asked(ref, question)
-        }
+        val ref = question.takeIf { it.isNotEmpty() }?.let(client::ask) ?: return false
+        conversation.asked(ref, question)
         publish()
+        return true
     }
 
     /** Stops the turn the desktop is working on (it's forgotten, as if never asked). */
@@ -116,8 +227,8 @@ class DeskViewModel(
      * Answers a waiting request. The card stays until the Portal says how it ended: someone at
      * the desktop may have answered first.
      */
-    fun decide(id: String, approve: Boolean, always: Boolean = false) {
-        if (client.decide(id, approve, always)) {
+    fun decide(id: String, approve: Boolean, always: Boolean = false, scope: String? = null) {
+        if (client.decide(id, approve, always, scope)) {
             conversation.approvals.sent(id)
         } else {
             conversation.approvals.notSent(id, "not sent: the desktop isn't connected")
@@ -130,16 +241,14 @@ class DeskViewModel(
         client.openProject(name)
     }
 
-    /** Starts a new conversation for everyone following, the TUI included. */
-    fun newConversation() {
-        client.newConversation()
-    }
-
     private fun publish() {
         _messages.value = conversation.toMessages()
         _isBusy.value = conversation.isBusy
         _approvals.value = conversation.approvals.pending
+        _alike.value = conversation.approvals.alike
         _project.value = conversation.projects.state
+        _standing.value = with(conversation) { Standing(agent, parent, mode, speakers()) }
+        _teamMessages.value = team.messages
     }
 
     override fun onCleared() {
@@ -147,6 +256,8 @@ class DeskViewModel(
     }
 
     companion object {
+        private const val LIST_EVERY_MS = 3_000L
+        private const val LIST_SECONDS = 8L
         private const val PING_SECONDS = 20L
 
         // No read timeout: a turn can take minutes between events. Pings keep NAT paths alive

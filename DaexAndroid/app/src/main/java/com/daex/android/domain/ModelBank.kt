@@ -22,6 +22,9 @@ data class Model(
 ) {
     /** Runs on the desktop: nothing to download, and it loads by reaching the endpoint. */
     val isRemote: Boolean get() = BackendType.REMOTE in supportedBackends
+
+    /** What to call it on screen: "Gemma 4 E2B", without the build it is. */
+    val shortName: String get() = if (isRemote) name else "$familyName $sizeName".trim()
 }
 
 object ModelBank {

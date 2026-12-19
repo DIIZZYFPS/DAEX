@@ -1,12 +1,16 @@
 package com.daex.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,16 +20,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,116 +32,169 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.daex.android.framework.Message
-import com.daex.android.framework.desk.DeskApprovals
 import com.daex.android.framework.desk.DeskLink
+import com.daex.android.ui.components.ChatTopBar
 import com.daex.android.ui.components.MessageLine
+import com.daex.android.ui.components.Place
 import com.daex.android.ui.components.WorkLines
+import com.daex.android.ui.components.pageTransition
 import com.daex.android.ui.icarus.ICARUS_DOT_DP
 import com.daex.android.ui.icarus.IcarusMood
 import com.daex.android.ui.icarus.rememberIcarusArt
 import com.daex.android.ui.theme.DaexTheme
 import com.daex.android.ui.viewmodels.DeskViewModel
 import com.daex.android.ui.viewmodels.TtsViewModel
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private const val FIGURE_ALPHA_EMPTY = 0.55f
 private const val FIGURE_ALPHA_TALKING = 0.3f
 
 /**
- * The Desk conversation: ICARUS on the desktop, followed over the Portal. It looks like the TUI:
- * speaker column, dim work lines, plain-text answers, one live line while he works.
+ * The Desk: ICARUS on the desktop and the agents he works with, followed over the Portal. One
+ * session at a time, as a conversation (speaker column, dim work lines, one live line while he
+ * works), and the project's team chat beside it. The sidebar has the other sessions.
  */
 @Composable
 fun DeskScreen(
     deskViewModel: DeskViewModel,
     ttsViewModel: TtsViewModel,
     isAuraEnabled: Boolean,
-    onBack: () -> Unit
+    sidebarOpen: Boolean,
+    onPlace: (Place) -> Unit,
+    onMenu: () -> Unit
 ) {
     val link by deskViewModel.link.collectAsState()
     val messages by deskViewModel.messages.collectAsState()
     val isBusy by deskViewModel.isBusy.collectAsState()
-    val address by deskViewModel.address.collectAsState()
-    val speakingId by ttsViewModel.speakingMessageId.collectAsState()
-    val approvals by deskViewModel.approvals.collectAsState()
+    val teamShown by deskViewModel.teamShown.collectAsState()
+    val editing by deskViewModel.editingAddress.collectAsState()
 
     // Follow the desktop only while this screen is open; it keeps working while we're away.
     DisposableEffect(Unit) {
         deskViewModel.start()
         onDispose { deskViewModel.pause() }
     }
-    // The address panel over the chat, opened from the header's status line.
-    var editing by rememberSaveable { mutableStateOf(false) }
-    BackHandler { if (editing) editing = false else onBack() }
-    val connect = { input: String -> deskViewModel.setAddress(input).also { if (it == null) editing = false } }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { deskViewModel.watchSessions() }
+    }
+    if (!sidebarOpen) DeskBack(deskViewModel, editing, teamShown, onPlace)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DaexTheme.colors.background)
-            .icarusBehind(isAuraEnabled, working = isBusy, quiet = messages.isNotEmpty())
+            .icarusBehind(isAuraEnabled, working = isBusy, quiet = messages.isNotEmpty() || teamShown)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-        ) {
-            DeskHeader(link, onBack, onNew = deskViewModel::newConversation, onEdit = { editing = !editing })
-            Box(modifier = Modifier.weight(1f)) {
-                val following = link as? DeskLink.Following
-                if (editing || (following == null && messages.isEmpty())) {
-                    DeskConnectPanel(
-                        link = link,
-                        address = address,
-                        onConnect = { connect(it) },
-                        onCancel = if (editing) ({ editing = false }) else null
-                    )
-                } else {
-                    DeskConversationList(
-                        messages = messages,
-                        header = { following?.let { DeskProjectLine(it.hello, deskViewModel) } },
-                        speakingId = speakingId,
-                        onSpeak = { ttsViewModel.speakMessage(it, isLiveVoiceActive = false) }
-                    )
-                }
+        ChatTopBar(
+            place = Place.DESK,
+            onPlace = onPlace,
+            onMenu = onMenu,
+            onNew = deskViewModel::startNew,
+            canStartNew = link is DeskLink.Following
+        )
+        val address by deskViewModel.address.collectAsState()
+        val reaching = address.isNotBlank() && (link == DeskLink.Off || link is DeskLink.Connecting)
+        if (!editing && messages.isEmpty() && reaching) {
+            Reaching(Modifier.weight(1f))
+        } else if (editing || (link !is DeskLink.Following && messages.isEmpty())) {
+            DeskConnect(deskViewModel, link, editing)
+        } else {
+            DeskContextBar(deskViewModel)
+            AnimatedContent(
+                targetState = teamShown,
+                modifier = Modifier.weight(1f),
+                transitionSpec = { pageTransition(deeper = targetState) },
+                label = "chat or team"
+            ) { team ->
+                if (team) DeskTeamChat(deskViewModel) else DeskConversationPane(deskViewModel, ttsViewModel)
             }
-            if (link !is DeskLink.Following && messages.isNotEmpty()) {
-                LinkNote(link)
-            }
-            PendingApproval(approvals, onDecide = deskViewModel::decide)
-            DeskInput(
-                enabled = link is DeskLink.Following,
-                isBusy = isBusy,
-                onSend = deskViewModel::send,
-                onStop = deskViewModel::stop
-            )
+            LinkNote(link)
+            PendingApproval(deskViewModel)
+            DeskComposer(deskViewModel, link is DeskLink.Following, isBusy, teamShown)
         }
     }
 }
 
+/** The moment before the desktop answers; the form is for when it doesn't. */
+@Composable
+private fun Reaching(modifier: Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BasicText(
+            "reaching the desktop",
+            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.tones.tool, fontSize = 13.sp)
+        )
+    }
+}
+
+/** Back undoes the last step: the address panel, the team chat, an agent's session, the desk. */
+@Composable
+private fun DeskBack(deskViewModel: DeskViewModel, editing: Boolean, teamShown: Boolean, onPlace: (Place) -> Unit) {
+    val standing by deskViewModel.standing.collectAsState()
+    BackHandler {
+        val parent = standing.parent
+        when {
+            editing -> deskViewModel.editAddress(false)
+            teamShown -> deskViewModel.showTeam(false)
+            parent != null -> deskViewModel.open(parent)
+            else -> onPlace(Place.PHONE)
+        }
+    }
+}
+
+@Composable
+private fun DeskConnect(deskViewModel: DeskViewModel, link: DeskLink, editing: Boolean) {
+    val address by deskViewModel.address.collectAsState()
+    DeskConnectPanel(
+        link = link,
+        address = address,
+        onConnect = deskViewModel::setAddress,
+        onCancel = if (editing) ({ deskViewModel.editAddress(false) }) else null
+    )
+}
+
 /** The oldest request waiting for a person, if any; the rest wait behind it. */
 @Composable
-private fun PendingApproval(
-    approvals: List<DeskApprovals.Request>,
-    onDecide: (id: String, approve: Boolean, always: Boolean) -> Unit
-) {
-    val request = approvals.firstOrNull() ?: return
-    ApprovalCard(request, more = approvals.size - 1) { approve, always -> onDecide(request.id, approve, always) }
+private fun PendingApproval(deskViewModel: DeskViewModel) {
+    val approvals by deskViewModel.approvals.collectAsState()
+    val alike by deskViewModel.alike.collectAsState()
+    AnimatedContent(
+        targetState = approvals.firstOrNull(),
+        contentKey = { it?.id },
+        transitionSpec = {
+            (fadeIn() + slideInVertically { it / 2 }) togetherWith (fadeOut() + slideOutVertically { it / 2 })
+        },
+        label = "approval"
+    ) { request ->
+        if (request == null) return@AnimatedContent
+        ApprovalCard(
+            request = request,
+            more = approvals.size - 1,
+            alike = alike,
+            onOpen = request.worker?.let { worker -> { deskViewModel.open(worker.session) } }
+        ) { answer ->
+            val ids = listOf(request.id) + if (answer.alike) alike.map { it.id } else emptyList()
+            ids.forEach { deskViewModel.decide(it, answer.approve, answer.always, answer.scope) }
+        }
+    }
 }
 
 /** Icarus behind the conversation, as in the on-device chat: working while the desktop works. */
@@ -162,69 +214,14 @@ private fun Modifier.icarusBehind(enabled: Boolean, working: Boolean, quiet: Boo
 }
 
 @Composable
-private fun DeskHeader(link: DeskLink, onBack: () -> Unit, onNew: () -> Unit, onEdit: () -> Unit) {
-    val tones = DaexTheme.colors.tones
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BasicText(
-            text = "‹ on device",
-            style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 12.sp),
-            modifier = Modifier.clickable(onClick = onBack).padding(vertical = 6.dp)
-        )
-        Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BasicText(
-                text = "DAEX",
-                style = DaexTheme.typography.mono.copy(color = tones.white, fontSize = 16.sp, letterSpacing = 3.sp)
-            )
-            // Tap to change which desktop this follows.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onEdit)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(linkColor(link))
-                )
-                Spacer(Modifier.width(5.dp))
-                BasicText(
-                    text = "desk · ${linkWord(link)} ›",
-                    style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 10.sp)
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        BasicText(
-            text = "new",
-            style = DaexTheme.typography.mono.copy(
-                color = if (link is DeskLink.Following) tones.soft else tones.faint,
-                fontSize = 12.sp
-            ),
-            modifier = Modifier
-                .clickable(enabled = link is DeskLink.Following, onClick = onNew)
-                .padding(vertical = 6.dp, horizontal = 4.dp)
-        )
-    }
-}
-
-@Composable
-private fun linkColor(link: DeskLink): Color = when (link) {
+internal fun linkColor(link: DeskLink): Color = when (link) {
     is DeskLink.Following -> DaexTheme.colors.ramp[2]
     is DeskLink.Connecting, is DeskLink.Retrying -> DaexTheme.colors.tones.dim
     is DeskLink.Refused -> DaexTheme.colors.warning
     DeskLink.Off -> DaexTheme.colors.tones.faint
 }
 
-private fun linkWord(link: DeskLink): String = when (link) {
+internal fun linkWord(link: DeskLink): String = when (link) {
     is DeskLink.Following -> "following"
     is DeskLink.Connecting -> "connecting"
     is DeskLink.Retrying -> "reconnecting"
@@ -244,46 +241,27 @@ private fun LinkNote(link: DeskLink) {
     SelectionContainer {
         BasicText(
             text = text,
-            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.tones.dim, fontSize = 11.sp),
+            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.tones.tool, fontSize = 12.sp),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
     }
 }
 
 @Composable
-private fun DeskConversationList(
-    messages: List<Message>,
-    /** Above the conversation: the open project and what the agent may do. */
-    header: @Composable () -> Unit,
-    speakingId: String?,
-    onSpeak: (Message) -> Unit
-) {
-    val tones = DaexTheme.colors.tones
-    val rows = remember(messages) {
-        val grouped = mutableListOf<List<Message>>()
-        for (m in messages) {
-            val last = grouped.lastOrNull()
-            if (m.role == "system" && last != null && last.first().role == "system") {
-                grouped[grouped.lastIndex] = last + m
-            } else {
-                grouped += listOf(m)
-            }
-        }
-        grouped
-    }
-    val listState = rememberLazyListState()
-    LaunchedEffect(rows.size, messages.lastOrNull()?.content) {
-        if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
-    }
+private fun DeskConversationPane(deskViewModel: DeskViewModel, ttsViewModel: TtsViewModel) {
+    val messages by deskViewModel.messages.collectAsState()
+    val standing by deskViewModel.standing.collectAsState()
+    val session by deskViewModel.sessionId.collectAsState()
+    val speakingId by ttsViewModel.speakingMessageId.collectAsState()
+    val rows = remember(messages) { grouped(messages) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.size)
+    StickToEnd(listState, session)
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-        item {
-            header()
-        }
         if (rows.isEmpty()) {
             item {
                 BasicText(
                     text = "ask ICARUS anything",
-                    style = DaexTheme.typography.body2.copy(color = tones.dim),
+                    style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.tones.tool),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                 )
             }
@@ -296,7 +274,12 @@ private fun DeskConversationList(
                 MessageLine(
                     message = msg,
                     isSpeaking = speakingId == msg.id,
-                    onSpeak = if (msg.role == "model") ({ onSpeak(msg) }) else null
+                    onSpeak = if (msg.role == "model") {
+                        { ttsViewModel.speakMessage(msg, isLiveVoiceActive = false) }
+                    } else {
+                        null
+                    },
+                    speaker = standing.speakers[msg.id]
                 )
             }
         }
@@ -304,71 +287,36 @@ private fun DeskConversationList(
     }
 }
 
-@Composable
-private fun DeskInput(enabled: Boolean, isBusy: Boolean, onSend: (String) -> Unit, onStop: () -> Unit) {
-    val tones = DaexTheme.colors.tones
-    var text by rememberSaveable { mutableStateOf("") }
-    val canSend = enabled && text.isNotBlank()
-    val send = {
-        if (canSend) {
-            onSend(text)
-            text = ""
+/** Consecutive work lines as one group, which WorkLines shows as a single line. */
+private fun grouped(messages: List<Message>): List<List<Message>> {
+    val groups = mutableListOf<List<Message>>()
+    for (m in messages) {
+        val last = groups.lastOrNull()
+        if (m.role == "system" && last != null && last.first().role == "system") {
+            groups[groups.lastIndex] = last + m
+        } else {
+            groups += listOf(m)
         }
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            enabled = enabled,
-            textStyle = DaexTheme.typography.body1.copy(color = tones.white),
-            cursorBrush = SolidColor(DaexTheme.colors.icarus),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { send() }),
-            maxLines = 5,
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(DaexTheme.colors.surface)
-                .border(1.dp, tones.faint, RoundedCornerShape(22.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            decorationBox = { field ->
-                if (text.isEmpty()) {
-                    BasicText(
-                        if (enabled) "ask ICARUS on the desktop" else "not connected",
-                        style = DaexTheme.typography.body1.copy(color = tones.hint)
-                    )
-                }
-                field()
-            }
-        )
-        Spacer(Modifier.width(8.dp))
-        // Send becomes stop while he works (the TUI's esc).
-        val stopping = isBusy && text.isBlank()
-        SendStopButton(stopping = stopping, active = stopping || canSend) { if (stopping) onStop() else send() }
-    }
+    return groups
 }
 
+/** Keeps a list at its end as it grows, unless the user dragged it up to read. */
 @Composable
-private fun SendStopButton(stopping: Boolean, active: Boolean, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(if (active) DaexTheme.colors.primary else DaexTheme.colors.surfaceVariant)
-            .clickable(enabled = active, onClick = onClick)
-    ) {
-        BasicText(
-            text = if (stopping) "■" else "↑",
-            style = DaexTheme.typography.mono.copy(
-                color = if (active) DaexTheme.colors.onPrimary else DaexTheme.colors.tones.faint,
-                fontSize = 16.sp
-            )
-        )
+internal fun StickToEnd(state: LazyListState, subject: Any?) {
+    LaunchedEffect(state, subject) {
+        var stick = true
+        // Only a drag may let go of the end: while a session is replayed the list also outgrows
+        // the scrolling done here.
+        launch {
+            state.interactionSource.interactions.filterIsInstance<DragInteraction.Start>().collect {
+                stick = false
+                snapshotFlow { state.isScrollInProgress }.first { !it }
+                stick = !state.canScrollForward
+            }
+        }
+        snapshotFlow { state.layoutInfo.totalItemsCount to state.canScrollForward }.collect { (count, more) ->
+            if (stick && more) state.scrollToItem(count - 1)
+        }
     }
 }

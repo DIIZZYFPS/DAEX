@@ -1,16 +1,15 @@
 package com.daex.android
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.daex.android.ui.components.LocalTick
+import com.daex.android.ui.components.pageTransition
+import com.daex.android.ui.theme.DaexTheme
+import com.daex.android.ui.viewmodels.HapticType
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.remember
 import com.daex.android.ui.viewmodels.AudioSessionViewModel
 import com.daex.android.ui.viewmodels.ChatViewModel
@@ -25,10 +24,13 @@ import com.daex.android.framework.DaexEmbedder
 import com.daex.android.data.DaexRagImpl
 import com.daex.android.ui.theme.DaexAppTheme
 import com.daex.android.ui.theme.DesignTokens
+import com.daex.android.ui.ChatDrawer
+import com.daex.android.ui.ChatPlaces
 import com.daex.android.ui.DeskScreen
+import com.daex.android.ui.EnginesScreen
 import com.daex.android.ui.ExecutionScreen
-import com.daex.android.ui.GalleryScreen
 import com.daex.android.ui.SettingsScreen
+import com.daex.android.ui.components.Place
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,8 +52,25 @@ import kotlinx.coroutines.flow.filterNotNull
 import java.io.File
 
 enum class Screen {
-    LANDING, EXECUTION, GALLERY, SETTINGS, DESK
+    LANDING, EXECUTION, GALLERY, SETTINGS, DESK;
+
+    /** One of the two chats, which share the sidebar. */
+    val isChat: Boolean get() = this == EXECUTION || this == DESK
 }
+
+/** How far in a screen is, for which side the next one comes from. */
+private val Screen.depth: Int
+    get() = when (this) {
+        Screen.LANDING, Screen.EXECUTION, Screen.DESK -> 0
+        Screen.SETTINGS -> 1
+        Screen.GALLERY -> 2
+    }
+
+private val Place.screen: Screen
+    get() = when (this) {
+        Place.PHONE -> Screen.EXECUTION
+        Place.DESK -> Screen.DESK
+    }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,6 +143,22 @@ class MainActivity : ComponentActivity() {
                 OnboardingViewModel(preferences = daexPreferences)
             }
             var currentScreen by remember { mutableStateOf<Screen?>(null) }
+            // Which chat the other pages go back to: this phone's or the desktop's.
+            var place by remember { mutableStateOf(Place.PHONE) }
+            var galleryFrom by remember { mutableStateOf<Screen?>(null) }
+            var savedPromptsVisible by remember { mutableStateOf(false) }
+            val goTo = { to: Place ->
+                place = to
+                currentScreen = to.screen
+            }
+            val openGallery = {
+                galleryFrom = currentScreen
+                currentScreen = Screen.GALLERY
+            }
+            val closeGallery = {
+                currentScreen = galleryFrom ?: place.screen
+                galleryFrom = null
+            }
             var pendingCrashFile by remember { mutableStateOf<File?>(null) }
             var autoChangelogVisible by remember { mutableStateOf(false) }
             var changelogSinceVersion by remember { mutableStateOf<String?>(null) }
@@ -164,84 +199,109 @@ class MainActivity : ComponentActivity() {
                 schemeName = colorScheme,
                 isDark = isDarkMode
             ) {
-                AnimatedContent(
-                    targetState = screen,
-                    label = "screen_transition",
-                    transitionSpec = {
-                        (fadeIn(tween(250)) + slideInVertically(tween(300)) { it / 20 }) togetherWith
-                            (fadeOut(tween(200)) + slideOutVertically(tween(300)) { -it / 20 })
-                    }
-                ) { targetScreen ->
-                    when (targetScreen) {
-                        Screen.LANDING -> {
-                            LandingScreen(
-                                onContinue = {
-                                    if (isOnboardingReplay) {
-                                        onboardingViewModel.endReplay()
-                                        currentScreen = Screen.SETTINGS
-                                    } else {
-                                        currentScreen = Screen.EXECUTION
-                                    }
-                                },
-                                onboardingViewModel = onboardingViewModel,
-                                settingsViewModel = settingsViewModel,
-                                modelManager = modelManager,
-                                isReplay = isOnboardingReplay
-                            )
-                        }
-                        Screen.EXECUTION -> {
-                            ExecutionScreen(
-                                chatViewModel = chatViewModel,
-                                audioSessionViewModel = audioSessionViewModel,
-                                ttsViewModel = ttsViewModel,
-                                settingsViewModel = settingsViewModel,
-                                modelManager = modelManager,
-                                onBack = {
-                                    settingsViewModel.unloadModel()
-                                    chatViewModel.clearMessages()
-                                    chatViewModel.clearError()
-                                    currentScreen = Screen.LANDING
-                                },
-                                onOpenGallery = { currentScreen = Screen.GALLERY },
-                                onOpenSettings = { currentScreen = Screen.SETTINGS },
-                                onOpenDesk = { currentScreen = Screen.DESK }
-                            )
-                        }
-                        Screen.DESK -> {
-                            val isAuraEnabled by settingsViewModel.isAuraEnabled.collectAsState()
-                            DeskScreen(
-                                deskViewModel = deskViewModel,
-                                ttsViewModel = ttsViewModel,
-                                isAuraEnabled = isAuraEnabled,
-                                onBack = { currentScreen = Screen.EXECUTION }
-                            )
-                        }
-                        Screen.GALLERY -> {
-                            androidx.activity.compose.BackHandler {
-                                currentScreen = Screen.EXECUTION
-                            }
-                            GalleryScreen(
-                                settingsViewModel = settingsViewModel,
-                                modelManager = modelManager,
-                                onBack = { currentScreen = Screen.EXECUTION }
-                            )
-                        }
-                        Screen.SETTINGS -> {
-                            androidx.activity.compose.BackHandler {
-                                currentScreen = Screen.EXECUTION
-                            }
-                            SettingsScreen(
-                                settingsViewModel = settingsViewModel,
-                                ttsViewModel = ttsViewModel,
-                                chatViewModel = chatViewModel,
-                                modelManager = modelManager,
-                                onBack = { currentScreen = Screen.EXECUTION },
-                                onOpenGallery = { currentScreen = Screen.GALLERY },
-                                onReplayOnboarding = {
-                                    onboardingViewModel.startReplay()
-                                    currentScreen = Screen.LANDING
+                CompositionLocalProvider(
+                    LocalTick provides { settingsViewModel.triggerHapticFeedback(type = HapticType.TICK) }
+                ) {
+                    ChatDrawer(
+                        place = place,
+                        chatViewModel = chatViewModel,
+                        deskViewModel = deskViewModel,
+                        onPlace = goTo,
+                        onOpenSavedPrompts = {
+                            chatViewModel.refreshPinnedMessages()
+                            savedPromptsVisible = true
+                        },
+                        onOpenEngines = openGallery,
+                        onOpenSettings = { currentScreen = Screen.SETTINGS }
+                    ) { sidebarOpen, openSidebar ->
+                        AnimatedContent(
+                            targetState = screen,
+                            modifier = Modifier.background(DaexTheme.colors.background),
+                            label = "screen_transition",
+                            contentKey = { if (it.isChat) Screen.EXECUTION else it },
+                            transitionSpec = { pageTransition(deeper = targetState.depth > initialState.depth) }
+                        ) { targetScreen ->
+                            when (targetScreen) {
+                                Screen.LANDING -> {
+                                    LandingScreen(
+                                        onContinue = {
+                                            if (isOnboardingReplay) {
+                                                onboardingViewModel.endReplay()
+                                                currentScreen = Screen.SETTINGS
+                                            } else {
+                                                currentScreen = Screen.EXECUTION
+                                            }
+                                        },
+                                        onboardingViewModel = onboardingViewModel,
+                                        settingsViewModel = settingsViewModel,
+                                        modelManager = modelManager,
+                                        isReplay = isOnboardingReplay
+                                    )
                                 }
-                            )
+                                Screen.EXECUTION, Screen.DESK -> {
+                                    val isTalking by audioSessionViewModel.isLiveVoiceActive.collectAsState()
+                                    ChatPlaces(place, goTo, canSwipe = !isTalking) { shown ->
+                                        when (shown) {
+                                            Place.PHONE -> {
+                                                ExecutionScreen(
+                                                    chatViewModel = chatViewModel,
+                                                    audioSessionViewModel = audioSessionViewModel,
+                                                    ttsViewModel = ttsViewModel,
+                                                    settingsViewModel = settingsViewModel,
+                                                    modelManager = modelManager,
+                                                    onOpenGallery = openGallery,
+                                                    onPlace = goTo,
+                                                    onMenu = openSidebar,
+                                                    savedPromptsVisible = savedPromptsVisible,
+                                                    onSavedPromptsClose = { savedPromptsVisible = false }
+                                                )
+                                            }
+                                            Place.DESK -> {
+                                                val isAuraEnabled by settingsViewModel.isAuraEnabled.collectAsState()
+                                                DeskScreen(
+                                                    deskViewModel = deskViewModel,
+                                                    ttsViewModel = ttsViewModel,
+                                                    isAuraEnabled = isAuraEnabled,
+                                                    sidebarOpen = sidebarOpen,
+                                                    onPlace = goTo,
+                                                    onMenu = openSidebar
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Screen.GALLERY -> {
+                                    androidx.activity.compose.BackHandler {
+                                        closeGallery()
+                                    }
+                                    EnginesScreen(
+                                        settingsViewModel = settingsViewModel,
+                                        modelManager = modelManager,
+                                        onBack = { closeGallery() }
+                                    )
+                                }
+                                Screen.SETTINGS -> {
+                                    androidx.activity.compose.BackHandler {
+                                        currentScreen = place.screen
+                                    }
+                                    SettingsScreen(
+                                        settingsViewModel = settingsViewModel,
+                                        ttsViewModel = ttsViewModel,
+                                        chatViewModel = chatViewModel,
+                                        deskViewModel = deskViewModel,
+                                        onBack = { currentScreen = place.screen },
+                                        onOpenGallery = openGallery,
+                                        onOpenDesk = {
+                                            deskViewModel.editAddress(true)
+                                            goTo(Place.DESK)
+                                        },
+                                        onReplayOnboarding = {
+                                            onboardingViewModel.startReplay()
+                                            currentScreen = Screen.LANDING
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

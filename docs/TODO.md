@@ -15,7 +15,7 @@
       - [ ] SM8750 (8 Elite / S25) is untested.
       - [ ] Check the QNN runtime license ("Qualcomm AI Hub Model License") allows bundling in a Play release.
       - [ ] The MediaTek / Google Tensor dispatch libs in `jniLibs/` are LFS files from the same older LiteRT and likely have the same dlopen problem; Maven has `litert-npu-runtime-mediatek` / `-google-tensor` 2.4.1. Local builds also need git-lfs for them.
-  - [ ] UX: the backend menu in `ExecutionScreen.kt` only opens when the model is READY, so after a failed load there's no way to switch backend. Allow it in the ERROR state.
+  - [x] UX: the backend menu in `ExecutionScreen.kt` only opens when the model is READY, so after a failed load there's no way to switch backend. Allow it in the ERROR state.
 - [x] **Audio & VAD Simplification**
   - [x] Remove experimental barge-in code, `smoothedTtsRms` envelope follower, and dynamic echo thresholds from `AudioRecorder.kt` and `DaexInferenceViewModel.kt`.
   - [x] Revert VAD to use static `speechThreshold` and `silenceThreshold` to fix model deafness and improve baseline listening sensitivity.

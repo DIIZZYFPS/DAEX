@@ -20,7 +20,9 @@ class DeskConversation {
         val text: String,
         val turn: Int? = null,
         /** Asked from this phone (an echo with our connection and ref), or still waiting for one. */
-        val mine: Boolean = false
+        val mine: Boolean = false,
+        /** Who says it, when that's neither you (a question) nor Icarus (an answer). */
+        val speaker: String? = null
     )
 
     private val items = mutableListOf<Item>()
@@ -28,6 +30,21 @@ class DeskConversation {
     private val waitingRefs = mutableSetOf<String>()
     private var connection: String? = null
     private var counter = 0
+
+    // Until the replay reaches `replayedTo`, questions without an end may just have lost it (the
+    // Portal stopped under them). Then `helloTurns` says which ones still run.
+    private var helloTurns: Set<Int>? = null
+    private var replayedTo = 0L
+
+    /** Another agent's session: who answers in it, and the chat it was started from. */
+    var agent: String? = null
+        private set
+    var parent: String? = null
+        private set
+
+    /** The permission mode: read, ask or auto. Null while unknown. */
+    var mode: String? = null
+        private set
 
     /** Requests waiting for a person; shown as a card, answered through the client. */
     val approvals = DeskApprovals()
@@ -52,25 +69,43 @@ class DeskConversation {
         items += Item("ref:$ref", Kind.QUESTION, text, mine = true)
     }
 
-    /** The question never left the phone (not connected): say so instead of waiting forever. */
-    fun notSent(ref: String, why: String) {
-        waitingRefs -= ref
-        note(why)
+    fun apply(event: DeskEvent) {
+        handle(event)
+        if (event.id >= replayedTo) settleReplay()
     }
 
-    fun apply(event: DeskEvent) {
+    private fun settleReplay() {
+        helloTurns?.let { running.retainAll(it) }
+        helloTurns = null
+    }
+
+    private fun onHello(event: DeskEvent) {
+        val hello = DeskHello.from(event) ?: return
+        connection = hello.connection
+        agent = hello.agent
+        parent = hello.parent
+        mode = hello.mode
+        helloTurns = hello.turns
+        replayedTo = hello.last
+        projects.hello(event)
+        approvals.reconnected()
+    }
+
+    private fun handle(event: DeskEvent) {
+        // What happens after the replay isn't the replay's to settle.
+        if (event.id > replayedTo) settleReplay()
         when (event.type) {
-            DeskProtocol.HELLO -> DeskHello.from(event)?.let {
-                connection = it.connection
-                projects.hello(event)
-            }
+            DeskProtocol.HELLO -> onHello(event)
             DeskProtocol.SESSION_PROJECT -> projects.changed(event)?.let { note(it, event.int("turn")) }
+            DeskProtocol.SESSION_MODE -> onMode(event)
+            DeskProtocol.TEAM_REPORT -> onReport(event)
+            DeskProtocol.WORKER_STATUS -> event.string("text")?.takeIf { it.isNotBlank() }?.let { note(it.trim()) }
             DeskProtocol.MESSAGE_USER -> onQuestion(event)
             DeskProtocol.STATUS -> onStatus(event)
             DeskProtocol.MESSAGE_FINAL -> onFinal(event)
             DeskProtocol.ERROR -> onError(event)
             DeskProtocol.APPROVAL_REQUEST -> approvals.requested(event)?.let {
-                items += Item("w:${++counter}", Kind.WORK, "waiting for approval: ${it.summary}", it.turn)
+                items += Item("w:${++counter}", Kind.WORK, "waiting for approval: ${it.asked()}", it.turn)
             }
             DeskProtocol.APPROVAL_DECISION -> approvals.decided(event)?.let { note(it, event.int("turn")) }
             // Forgotten on the desktop (keep questions on their way), or a new session (all of it).
@@ -87,8 +122,42 @@ class DeskConversation {
         running += turn
         val local = if (mine) items.indexOfFirst { it.key == "ref:$ref" } else -1
         if (mine) waitingRefs -= ref!!
-        val item = Item("q:$turn", Kind.QUESTION, text, turn, mine)
+        val item = Item("q:$turn", Kind.QUESTION, text, turn, mine, speaker = askedBy(event, ref))
         if (local >= 0) items[local] = item else items += item
+    }
+
+    /** In an agent's session, who gave it the work: only the Portal asks without a connection. */
+    private fun askedBy(event: DeskEvent, ref: String?): String? = when {
+        ref == null || event.string("connection") != null -> null
+        ref.startsWith("icarus:") -> DesignTokens.Words.ICARUS
+        ref.startsWith("peer:") -> "agent"
+        else -> null
+    }
+
+    private fun DeskApprovals.Request.asked() = (worker?.let { "${it.name}: " }.orEmpty()) + summary
+
+    private fun onMode(event: DeskEvent) {
+        val now = event.string("mode") ?: return
+        if (now != mode) note("mode: ${modeWords(now)}")
+        mode = now
+    }
+
+    /** Agents reported and Icarus answers that as a turn of its own, with nobody having asked. */
+    private fun onReport(event: DeskEvent) {
+        val turn = event.int("turn") ?: return
+        running += turn
+        event.data.get("messages")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { element ->
+            val message = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val did = when (message.string("kind")) {
+                "done" -> "is done"
+                "blocked" -> "could not finish"
+                "ask" -> "asks"
+                else -> "says"
+            }
+            val said = message.string("text").orEmpty().trim().replace(Regex("\\s+"), " ")
+            val short = if (said.length > REPORT_CHARS) said.take(REPORT_CHARS).trimEnd() + "…" else said
+            items += Item("w:${++counter}", Kind.WORK, "${message.string("name") ?: "an agent"} $did: $short", turn)
+        }
     }
 
     private fun onStatus(event: DeskEvent) {
@@ -102,7 +171,7 @@ class DeskConversation {
     private fun onFinal(event: DeskEvent) {
         val turn = event.int("turn")
         turn?.let { running -= it }
-        items += Item("a:${turn ?: ++counter}", Kind.ANSWER, event.string("text").orEmpty(), turn)
+        items += Item("a:${turn ?: ++counter}", Kind.ANSWER, event.string("text").orEmpty(), turn, speaker = agent)
         if (event.bool("done") == false) {
             val reason = event.string("reason").orEmpty()
             val why = DesignTokens.Words.unfinished[reason] ?: reason.ifBlank { "it stopped before finishing" }
@@ -138,7 +207,14 @@ class DeskConversation {
         items.clear()
         running.clear()
         approvals.clear()
-        if (!keepWaiting) waitingRefs.clear()
+        if (!keepWaiting) {
+            waitingRefs.clear()
+            agent = null
+            parent = null
+            mode = null
+            helloTurns = null
+            replayedTo = 0
+        }
     }
 
     /**
@@ -159,6 +235,21 @@ class DeskConversation {
                     Message(item.key, "system", "$SYSTEM_LOG_PREFIX ${item.text}$live", timestamp = 0L)
                 }
             }
+        }
+    }
+
+    /** Who says each line, by its key, where it isn't you or Icarus. */
+    fun speakers(): Map<String, String> =
+        items.mapNotNull { item -> item.speaker?.let { item.key to it } }.toMap()
+
+    companion object {
+        private const val REPORT_CHARS = 160
+
+        /** The TUI's words for the permission modes. */
+        fun modeWords(mode: String): String = when (mode) {
+            "read" -> "read only"
+            "ask" -> "asks first"
+            else -> mode
         }
     }
 }

@@ -1,6 +1,6 @@
 package com.daex.android.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -249,8 +249,10 @@ fun DaexAppTheme(
         LocalDaexTypography provides typography
     ) {
         MaterialTheme(
-            colorScheme = materialColors,
-            content = content
-        )
+            colorScheme = materialColors
+        ) {
+            // Inside, because MaterialTheme sets its ripple.
+            CompositionLocalProvider(LocalIndication provides PressTint(colors.onSurface), content = content)
+        }
     }
 }

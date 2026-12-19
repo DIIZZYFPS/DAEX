@@ -29,6 +29,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daex.android.framework.desk.DeskApprovals
+import com.daex.android.ui.components.HAIRLINE_DP
+import com.daex.android.ui.components.WordButton
+import com.daex.android.ui.components.hairline
 import com.daex.android.ui.theme.DaexTheme
 import java.time.Instant
 import java.time.ZoneId
@@ -37,24 +40,41 @@ import java.time.format.DateTimeFormatter
 // A request from the desktop agent that waits for a person: what it wants, the diff or command
 // behind it, and the answer. The card closes when the Portal says how it ended, not on our send.
 
+/** What the user answered. `scope`: also every request of these kinds, from this `agent` or the `team`. */
+internal data class ApprovalAnswer(
+    val approve: Boolean,
+    val always: Boolean = false,
+    val scope: String? = null,
+    /** The ones listed with it as well. */
+    val alike: Boolean = false
+)
+
 @Composable
 internal fun ApprovalCard(
     request: DeskApprovals.Request,
     more: Int,
-    onDecide: (approve: Boolean, always: Boolean) -> Unit
+    /** Others this one's answer may cover. */
+    alike: List<DeskApprovals.Request>,
+    /** Opens the session of the agent that asks; null when it's the one shown. */
+    onOpen: (() -> Unit)?,
+    onDecide: (ApprovalAnswer) -> Unit
 ) {
     val tones = DaexTheme.colors.tones
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(DaexTheme.colors.surface)
-            .border(1.dp, if (request.sensitive) DaexTheme.colors.warning else tones.faint, RoundedCornerShape(12.dp))
-            .padding(14.dp),
+            .border(
+                HAIRLINE_DP.dp,
+                if (request.sensitive || request.isBudget) DaexTheme.colors.warning else hairline(),
+                RoundedCornerShape(16.dp)
+            )
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ApprovalHeading(request, more)
+        ApprovalHeading(request, more - alike.size, onOpen)
         BasicText(request.summary, style = DaexTheme.typography.body1.copy(color = tones.white))
         if (request.detail.isNotBlank()) ApprovalDetail(request.detail)
         expiryLine(request.expires)?.let {
@@ -78,27 +98,71 @@ internal fun ApprovalCard(
                 style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 12.sp)
             )
         } else {
-            ApprovalButtons(offerAlways = !request.sensitive, onDecide = onDecide)
+            if (request.kinds != null) KindChoices(request.kinds, request.worker != null, onDecide)
+            if (alike.isNotEmpty()) Alike(alike, onDecide)
+            ApprovalButtons(request, onDecide)
         }
     }
 }
 
 @Composable
-private fun ApprovalHeading(request: DeskApprovals.Request, more: Int) {
+private fun ApprovalHeading(request: DeskApprovals.Request, more: Int, onOpen: (() -> Unit)?) {
     val tones = DaexTheme.colors.tones
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BasicText("approval", style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 11.sp))
-        Spacer(Modifier.padding(horizontal = 4.dp))
+    val mono = DaexTheme.typography.mono.copy(color = tones.tool, fontSize = 12.sp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BasicText(
-            if (request.sensitive) "sensitive · ${request.tool}" else request.tool,
-            style = DaexTheme.typography.mono.copy(
-                color = if (request.sensitive) DaexTheme.colors.warning else tones.faint,
-                fontSize = 11.sp
-            ),
+            text = when {
+                request.isBudget -> "the agents' budget is used up"
+                else -> request.worker?.let { "${it.name} asks" } ?: "approval"
+            },
+            style = mono.copy(color = if (request.worker != null) tones.white else tones.tool),
             modifier = Modifier.weight(1f)
         )
-        if (more > 0) {
-            BasicText("$more more waiting", style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 11.sp))
+        if (request.sensitive) BasicText("sensitive", style = mono.copy(color = DaexTheme.colors.warning))
+        if (more > 0) BasicText("$more more", style = mono)
+        onOpen?.let {
+            BasicText(
+                "open ›",
+                style = mono.copy(color = tones.soft),
+                modifier = Modifier.clickable(onClick = it).padding(vertical = 6.dp)
+            )
+        }
+    }
+}
+
+/** The same kind of request from others, each in full, and one answer for all of them. */
+@Composable
+private fun Alike(alike: List<DeskApprovals.Request>, onDecide: (ApprovalAnswer) -> Unit) {
+    val tones = DaexTheme.colors.tones
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText("the same is waiting:", style = DaexTheme.typography.body2.copy(color = tones.tool, fontSize = 13.sp))
+        alike.forEach {
+            BasicText(
+                listOfNotNull(it.worker?.name, it.summary).joinToString(": "),
+                style = DaexTheme.typography.body2.copy(color = tones.soft, lineHeight = 19.sp)
+            )
+        }
+        WordButton("approve all ${alike.size + 1}") { onDecide(ApprovalAnswer(approve = true, alike = true)) }
+    }
+}
+
+/** Allow every request of these kinds, until the mode is switched on the desktop. */
+@Composable
+private fun KindChoices(kinds: String, ofTeam: Boolean, onDecide: (ApprovalAnswer) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText(
+            "or allow all $kinds, until the mode is switched:",
+            style = DaexTheme.typography.body2.copy(color = DaexTheme.colors.tones.tool, fontSize = 13.sp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WordButton(if (ofTeam) "from this agent" else "allow all") {
+                onDecide(ApprovalAnswer(approve = true, scope = "agent"))
+            }
+            if (ofTeam) {
+                WordButton("from the team") {
+                    onDecide(ApprovalAnswer(approve = true, scope = "team"))
+                }
+            }
         }
     }
 }
@@ -127,31 +191,18 @@ private fun ApprovalDetail(detail: String) {
 }
 
 @Composable
-private fun ApprovalButtons(offerAlways: Boolean, onDecide: (approve: Boolean, always: Boolean) -> Unit) {
+private fun ApprovalButtons(request: DeskApprovals.Request, onDecide: (ApprovalAnswer) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ApprovalButton("deny", filled = false) { onDecide(false, false) }
+        WordButton(if (request.isBudget) "no more" else "deny") { onDecide(ApprovalAnswer(approve = false)) }
         Spacer(Modifier.weight(1f))
         // "always" allows exactly this file or command in this folder from now on.
-        if (offerAlways) ApprovalButton("always", filled = false) { onDecide(true, true) }
-        ApprovalButton("approve", filled = true) { onDecide(true, false) }
+        if (!request.sensitive && !request.isBudget) {
+            WordButton("always") { onDecide(ApprovalAnswer(approve = true, always = true)) }
+        }
+        WordButton(if (request.isBudget) "go on" else "approve", strong = true) {
+            onDecide(ApprovalAnswer(approve = true))
+        }
     }
-}
-
-@Composable
-private fun ApprovalButton(label: String, filled: Boolean, onClick: () -> Unit) {
-    val colors = DaexTheme.colors
-    BasicText(
-        text = label,
-        style = DaexTheme.typography.mono.copy(
-            color = if (filled) colors.onPrimary else colors.tones.white,
-            fontSize = 13.sp
-        ),
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (filled) colors.primary else colors.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-    )
 }
 
 private fun diffColored(detail: String, added: Color, removed: Color, hunk: Color, plain: Color): AnnotatedString =

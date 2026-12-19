@@ -20,11 +20,17 @@ object DeskProtocol {
     const val MESSAGE_FINAL = "message.final"
     const val ERROR = "error"
     const val SESSION_RESET = "session.reset"
-    const val SESSION_NEW = "session.new"
     const val TURN_CONTROL = "turn.control"
     const val APPROVAL_REQUEST = "approval.request"
     const val SESSION_PROJECT = "session.project"
+    const val SESSION_MODE = "session.mode"
     const val PROJECT_OPEN = "project.open"
+    const val TEAM_REPORT = "team.report"
+    const val TEAM_OPEN = "team.open"
+    const val TEAM_SAY = "team.say"
+    const val TEAM_CHANNEL = "team.channel"
+    const val TEAM_MESSAGE = "team.message"
+    const val WORKER_STATUS = "worker.status"
 
     /** Sent by the phone as an answer, and by the Portal to everyone with how a request ended. */
     const val APPROVAL_DECISION = "approval.decision"
@@ -35,18 +41,27 @@ object DeskProtocol {
     /** The phone follows the TUI's conversation ("the desktop as my model"). */
     const val SURFACE = "text"
 
-    fun hello(since: Long): String = envelope(HELLO) {
+    /**
+     * @param session the one to follow; null for the desktop's latest chat
+     * @param new start a session of its own instead
+     */
+    fun hello(since: Long, session: String? = null, new: Boolean = false): String = envelope(HELLO) {
         addProperty("surface", SURFACE)
-        // Replies are rendered as plain text either way; the session's style is set by whichever
-        // client started it (today the TUI).
         val caps = JsonObject().apply {
-            addProperty("markdown", false)
+            // A session's reply style is set by whoever starts it. The phone shows Markdown, the
+            // TUI doesn't, so only a session of the phone's own asks for it.
+            addProperty("markdown", new)
             addProperty("streaming", "none")
             // Approval requests are shown with approve / deny / always (docs/portal.md "Approvals").
             addProperty("approvals", true)
         }
         add("caps", caps)
-        addProperty("since", since)
+        if (new) {
+            addProperty("new", true)
+        } else {
+            session?.let { addProperty("session", it) }
+            addProperty("since", since)
+        }
     }
 
     fun ask(text: String, ref: String): String = envelope(MESSAGE_USER) {
@@ -59,16 +74,31 @@ object DeskProtocol {
         addProperty("turn", turn)
     }
 
-    fun newConversation(): String = envelope(SESSION_NEW) {}
-
     /** Open one of the hello's projects by name, or put the open one away (null). */
     fun openProject(name: String?): String = envelope(PROJECT_OPEN) { addProperty("project", name) }
 
-    /** An answer to an approval request. `always` only with approve, never for sensitive ones. */
-    fun decide(id: String, approve: Boolean, always: Boolean = false): String = envelope(APPROVAL_DECISION) {
-        addProperty("id", id)
-        addProperty("decision", if (approve) "approve" else "deny")
-        if (approve && always) addProperty("always", true)
+    /**
+     * An answer to an approval request. `always` only with approve, never for sensitive ones.
+     * `scope` (`agent` or `team`) also allows every request of the same kinds until the mode changes.
+     */
+    fun decide(id: String, approve: Boolean, always: Boolean = false, scope: String? = null): String =
+        envelope(APPROVAL_DECISION) {
+            addProperty("id", id)
+            addProperty("decision", if (approve) "approve" else "deny")
+            if (approve && always) addProperty("always", true)
+            if (approve && scope != null) addProperty("scope", scope)
+        }
+
+    /** Follow the open project's team chat too, from the last message seen, or stop following it. */
+    fun team(open: Boolean, since: Long): String = envelope(TEAM_OPEN) {
+        addProperty("open", open)
+        if (open && since > 0) addProperty("since", since)
+    }
+
+    /** Say something in the team chat, to `icarus` or to an agent by name. */
+    fun say(to: String, text: String): String = envelope(TEAM_SAY) {
+        addProperty("to", to)
+        addProperty("text", text)
     }
 
     private fun envelope(type: String, data: JsonObject.() -> Unit): String = JsonObject().apply {
@@ -84,7 +114,8 @@ object DeskProtocol {
             DeskEvent(
                 id = root.get("id")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L,
                 type = type,
-                actorKind = root.getAsJsonObject("actor")?.string("kind"),
+                stream = root.string("stream").orEmpty(),
+                ts = root.string("ts").orEmpty(),
                 data = root.get("data")?.takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
             )
         }
@@ -100,9 +131,13 @@ object DeskProtocol {
 data class DeskEvent(
     val id: Long,
     val type: String,
-    val actorKind: String? = null,
-    val data: JsonObject = JsonObject()
+    val data: JsonObject = JsonObject(),
+    /** `session:<id>`, or `project:<folder>` for the team chat. Each stream numbers its own events. */
+    val stream: String = "",
+    val ts: String = ""
 ) {
+    val isTeam: Boolean get() = stream.startsWith("project:")
+
     fun string(key: String): String? = data.string(key)
     fun int(key: String): Int? = data.get(key)?.takeIf { it.isNumber() }?.asInt
     fun bool(key: String): Boolean? =
@@ -116,7 +151,15 @@ data class DeskHello(
     val connection: String?,
     val root: String?,
     val hands: List<String>,
-    val last: Long
+    val last: Long,
+    /** The permission mode: read, ask or auto; null from an older Portal. */
+    val mode: String? = null,
+    /** Questions being answered or queued now; null from an older Portal. */
+    val turns: Set<Int>? = null,
+    /** Who answers in another agent's session ("Claude Code"); null when it's Icarus. */
+    val agent: String? = null,
+    /** The chat that agent was started from. */
+    val parent: String? = null
 ) {
     /** The agent can only read: no `write` or `run` in its hands (those wait for an approval). */
     val readsOnly: Boolean get() = hands.none { it == "write" || it == "run" }
@@ -133,7 +176,12 @@ data class DeskHello(
                 connection = event.string("connection"),
                 root = event.string("root"),
                 hands = hands,
-                last = event.data.get("last")?.takeIf { it.isNumber() }?.asLong ?: 0L
+                last = event.data.number("last")?.toLong() ?: 0L,
+                mode = event.string("mode"),
+                turns = event.data.get("turns")?.takeIf { it.isJsonArray }?.asJsonArray
+                    ?.mapNotNull { e -> e.takeIf { it.isNumber() }?.asInt }?.toSet(),
+                agent = event.data.child("agent")?.let { it.string("title") ?: it.string("name") },
+                parent = event.string("parent")?.takeIf { it.isNotEmpty() }
             )
         }
     }
@@ -148,7 +196,7 @@ data class DeskAddress(val host: String, val port: Int) {
     val isTailnetName: Boolean get() = host.endsWith(".ts.net", ignoreCase = true)
 
     val streamUrl: String get() = "ws://${hostForUrl()}:$port/v1/stream"
-    val healthUrl: String get() = "http://${hostForUrl()}:$port/v1/health"
+    val sessionsUrl: String get() = "http://${hostForUrl()}:$port/v1/sessions"
 
     private fun hostForUrl() = if (host.contains(':')) "[$host]" else host
 
@@ -168,7 +216,11 @@ data class DeskAddress(val host: String, val port: Int) {
     }
 }
 
-private fun JsonObject.string(key: String): String? =
+internal fun JsonObject.string(key: String): String? =
     get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
+internal fun JsonObject.number(key: String): Number? = get(key)?.takeIf { it.isNumber() }?.asNumber
+
+internal fun JsonObject.child(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
 
 private fun JsonElement.isNumber(): Boolean = isJsonPrimitive && asJsonPrimitive.isNumber

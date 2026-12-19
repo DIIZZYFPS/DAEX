@@ -35,9 +35,10 @@ sealed interface DeskLink {
 }
 
 /**
- * The phone's connection to the DAEX Desk Portal: one WebSocket that follows the desktop's text
- * session (DAEX-Desk `docs/portal.md`). It sends `hello` with `since`, delivers each event once
- * in order, and reconnects with backoff, resuming from the last event it handled.
+ * The phone's connection to the DAEX Desk Portal: one WebSocket that follows one of the desktop's
+ * sessions (DAEX-Desk `docs/portal.md`), its latest chat until [follow] names another, and the
+ * project's team chat beside it while [openTeam] is on. It sends `hello` with `since`, delivers
+ * each event once in order, and reconnects with backoff, resuming from the last event it handled.
  *
  * Events arrive on [events] (a single consumer). The client never stores the conversation: after
  * a restart it replays the session's log from the start, so the desktop stays the source of truth.
@@ -61,9 +62,21 @@ class DeskClient(
     private var attempt = 0
     private var retryJob: Job? = null
 
-    // Resume point within the followed session; ids are numbered per session.
+    /** Which session the next hello asks for. */
+    private sealed interface Wanted {
+        data object Latest : Wanted
+        data object New : Wanted
+        data class One(val session: String) : Wanted
+    }
+
+    private var wanted: Wanted = Wanted.Latest
+
+    // Resume point within the followed session; ids are numbered per stream, so the team chat
+    // has its own.
     private var session: String? = null
     private var lastId = 0L
+    private var teamOpen = false
+    private var teamLastId = 0L
     private val refs = AtomicInteger()
 
     fun connect(target: DeskAddress) {
@@ -74,6 +87,40 @@ class DeskClient(
             open()
         }
     }
+
+    /** Follows another session, from its beginning. */
+    fun follow(id: String): Unit = synchronized(lock) {
+        if (id != session) switchTo(Wanted.One(id))
+    }
+
+    /** Starts a session of the phone's own on the desktop and follows it. The last one is kept. */
+    fun startNew(): Unit = synchronized(lock) { switchTo(Wanted.New) }
+
+    private fun switchTo(next: Wanted) {
+        wanted = next
+        session = null
+        lastId = 0
+        teamLastId = 0
+        attempt = 0
+        channel.trySend(DeskEvent(0, DeskProtocol.LOCAL_RESET))
+        open()
+    }
+
+    /** Follows the project's team chat as well, through reconnects and project changes. */
+    fun openTeam(): Unit = synchronized(lock) {
+        if (teamOpen) return
+        teamOpen = true
+        send(DeskProtocol.team(true, teamLastId))
+    }
+
+    fun closeTeam(): Unit = synchronized(lock) {
+        if (!teamOpen) return
+        teamOpen = false
+        send(DeskProtocol.team(false, 0))
+    }
+
+    /** Speaks in the team chat: to `icarus`, or to an agent by name. */
+    fun say(to: String, text: String): Boolean = send(DeskProtocol.say(to, text))
 
     fun disconnect(): Unit = synchronized(lock) {
         address = null
@@ -92,12 +139,10 @@ class DeskClient(
 
     fun stop(turn: Int): Boolean = send(DeskProtocol.stop(turn))
 
-    fun newConversation(): Boolean = send(DeskProtocol.newConversation())
-
     fun openProject(name: String?): Boolean = send(DeskProtocol.openProject(name))
 
-    fun decide(id: String, approve: Boolean, always: Boolean = false): Boolean =
-        send(DeskProtocol.decide(id, approve, always))
+    fun decide(id: String, approve: Boolean, always: Boolean = false, scope: String? = null): Boolean =
+        send(DeskProtocol.decide(id, approve, always, scope))
 
     private fun send(frame: String): Boolean = synchronized(lock) {
         _link.value is DeskLink.Following && socket?.send(frame) == true
@@ -118,10 +163,15 @@ class DeskClient(
         private var refusal: String? = null
         private var followed = false
 
+        /** The session's latest event when this connection began: later ones are live. */
+        private var replayedTo = 0L
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
             synchronized(lock) {
                 if (gen != generation) return
-                webSocket.send(DeskProtocol.hello(lastId))
+                webSocket.send(
+                    DeskProtocol.hello(lastId, (wanted as? Wanted.One)?.session, new = wanted == Wanted.New)
+                )
             }
         }
 
@@ -131,6 +181,10 @@ class DeskClient(
                 when {
                     gen != generation -> Unit
                     !followed -> handleBeforeHello(webSocket, event)
+                    event.isTeam -> if (event.id > teamLastId) {
+                        teamLastId = event.id
+                        channel.trySend(event)
+                    }
                     // Delivery is at least once: an id at or below the last one was handled. A
                     // request still waiting comes again after every hello with its old id, on
                     // purpose (a phone that slept must find it); the conversation keys it by its id.
@@ -138,6 +192,11 @@ class DeskClient(
                     else -> {
                         if (event.id > lastId) lastId = event.id
                         channel.trySend(event)
+                        // The team chat belongs to the project: another one open, another chat.
+                        if (teamOpen && event.type == DeskProtocol.SESSION_PROJECT && event.id > replayedTo) {
+                            teamLastId = 0
+                            webSocket.send(DeskProtocol.team(true, 0))
+                        }
                     }
                 }
             }
@@ -151,18 +210,29 @@ class DeskClient(
                         // The desktop moved to another session: our `since` belonged to the old
                         // one. Start over and replay this session from its beginning.
                         session = hello.session
+                        wanted = Wanted.One(hello.session)
                         lastId = 0
+                        teamLastId = 0
                         channel.trySend(DeskEvent(0, DeskProtocol.LOCAL_RESET))
                         open()
                         return
                     }
                     session = hello.session
+                    // Stay with it: a window opened on the desktop meanwhile is a newer session,
+                    // and a reconnect shouldn't jump to it.
+                    wanted = Wanted.One(hello.session)
                     followed = true
+                    replayedTo = hello.last
                     attempt = 0
                     _link.value = DeskLink.Following(target, hello)
                     channel.trySend(event)
+                    if (teamOpen) webSocket.send(DeskProtocol.team(true, teamLastId))
                 }
                 DeskProtocol.ERROR -> {
+                    if (wanted is Wanted.One && event.string("message").orEmpty().startsWith(NO_SESSION)) {
+                        switchTo(Wanted.Latest) // it was deleted on the desktop
+                        return
+                    }
                     refusal = event.string("message")?.takeIf { it.isNotBlank() } ?: "the desktop refused"
                     webSocket.close(NORMAL_CLOSE, null)
                 }
@@ -174,6 +244,12 @@ class DeskClient(
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            synchronized(lock) {
+                val current = gen == generation && address != null
+                if (current && followed && reason == NO_SESSION) {
+                    return switchTo(Wanted.Latest) // deleted on the desktop while it was followed
+                }
+            }
             dropped(refusal, if (code == NORMAL_CLOSE) "the desktop closed the link" else "closed ($code)")
         }
 
@@ -206,6 +282,7 @@ class DeskClient(
         private const val NORMAL_CLOSE = 1000
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
+        private const val NO_SESSION = "no session"
         private const val REFUSED_RETRY_MS = 15_000L
         private const val FIRST_RETRY_MS = 1_000L
         private const val MAX_RETRY_MS = 30_000L
