@@ -64,7 +64,7 @@ class DaexPreferences(private val context: Context) {
         // ABOUT_DAEX_CONTENT_VERSION whenever the file's content changes, so devices that
         // already ingested an older version re-ingest instead of silently keeping stale content.
         const val ABOUT_DAEX_FILENAME = "about_daex.md"
-        const val ABOUT_DAEX_CONTENT_VERSION = 3
+        const val ABOUT_DAEX_CONTENT_VERSION = 4
         val COLD_START_QUESTIONS = listOf(
             "What can you help me with?",
             "Can you search documents I upload?",

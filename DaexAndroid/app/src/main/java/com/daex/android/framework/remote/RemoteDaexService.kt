@@ -95,7 +95,6 @@ class RemoteDaexService(
         customSystemPrompt: String,
         isToolCallingEnabled: Boolean,
         disabledToolIds: Set<String>,
-        onRequestPermission: (suspend (String, String) -> Boolean)?,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
@@ -105,7 +104,7 @@ class RemoteDaexService(
     ): GenerationResult {
         val base = checkNotNull(endpoint) { NOT_CONNECTED }
         val phoneTools =
-            toolbox.forTurn(isToolCallingEnabled, disabledToolIds, onRequestPermission, onStatusUpdate, searchDocuments)
+            toolbox.forTurn(isToolCallingEnabled, disabledToolIds, onStatusUpdate, searchDocuments)
         val system = assistantInstructions(
             where = "assistant, running on the user's desktop computer and used from their phone " +
                 "(the tools, memory and documents are the phone's)",
@@ -130,7 +129,7 @@ class RemoteDaexService(
             onToken(why)
             why
         }
-        return GenerationResult(text, model.tokensPerSecond)
+        return GenerationResult(text, model.tokensPerSecond, phoneTools?.cards.orEmpty())
     }
 
     /** One completion with no tools and no thinking: titles, memory curation, suggestions. */
@@ -238,7 +237,7 @@ class RemoteDaexService(
             now: Long = System.currentTimeMillis()
         ): JsonObject? {
             val role = mapOf("user" to "user", "model" to "assistant")[message.role]
-            val text = message.content.ifBlank { if (message.audioPath != null) "[voice message]" else "" }
+            val text = message.text.ifBlank { if (message.audioPath != null) "[voice message]" else "" }
             if (role == null || text.isEmpty()) return null
             return TurnLoop.message(role, if (isLiveVoiceActive) text else "[${ago(now - message.timestamp)}] $text")
         }

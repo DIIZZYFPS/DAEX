@@ -11,13 +11,16 @@ import com.daex.android.data.GenerativeDownloadStatus
 import com.daex.android.data.ModelDownloadState
 import com.daex.android.data.ModelManager
 import com.daex.android.domain.ModelBank
-import com.daex.android.domain.PermissionRequest
 import com.daex.android.framework.ContextWindow
 import com.daex.android.framework.DaexCoreMemory
 import com.daex.android.framework.DaexService
+import com.daex.android.framework.GenerationResult
 import com.daex.android.framework.Message
 import com.daex.android.framework.ModelDownloadService
 import com.daex.android.framework.aboutBlock
+import com.daex.android.framework.cards.ActionCard
+import com.daex.android.framework.cards.CardPerformer
+import com.daex.android.framework.cards.Route
 import com.daex.android.framework.documentsBlock
 import com.daex.android.framework.earlierBlock
 import com.daex.android.framework.memoryBlock
@@ -68,7 +71,8 @@ class ChatViewModel(
     private val daexRag: DaexRag? = null,
     private val context: android.content.Context? = null,
     private val settingsViewModel: SettingsViewModel,
-    private val ttsViewModel: TtsViewModel
+    private val ttsViewModel: TtsViewModel,
+    private val cardActions: CardPerformer? = null
 ) : ViewModel() {
 
     var isLiveVoiceActive: () -> Boolean = { false }
@@ -108,9 +112,6 @@ class ChatViewModel(
 
     private val _currentConversationId = MutableStateFlow<String?>(null)
     val currentConversationId: StateFlow<String?> = _currentConversationId.asStateFlow()
-
-    private val _activePermission = MutableStateFlow<PermissionRequest?>(null)
-    val activePermission: StateFlow<PermissionRequest?> = _activePermission.asStateFlow()
 
     private val _coreMemoryText = MutableStateFlow("")
     val coreMemoryText: StateFlow<String> = _coreMemoryText.asStateFlow()
@@ -377,26 +378,144 @@ class ChatViewModel(
             } else {
                 _attachedFiles.value = emptyList()
             }
-            _messages.value = daexMemory?.getMessagesForConversationList(id) ?: emptyList()
+            val now = System.currentTimeMillis()
+            _messages.value = daexMemory?.getMessagesForConversationList(id).orEmpty().map { message ->
+                message.copy(
+                    cards = message.cards.map { ActionCard.current(it, message.timestamp, now, wasReloaded = true) }
+                )
+            }
         }
     }
 
-    suspend fun requestPermission(toolName: String, description: String): Boolean {
-        val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        _activePermission.value = PermissionRequest(toolName, description, deferred)
-        return try {
-            deferred.await()
-        } finally {
-            _activePermission.value = null
+    /**
+     * The user's answer to a card under `message`, with what they picked and wrote on it. A card
+     * works once: it is marked as working before anything starts, so a second tap does nothing.
+     */
+    @Suppress("ReturnCount")
+    fun answerCard(message: Message, answered: ActionCard, accept: Boolean): Job? {
+        val convId = _currentConversationId.value ?: return null
+        val shown = _messages.value.find { it.id == message.id } ?: return null
+        val saved = shown.cards.find { it.id == answered.id && it.canAct } ?: return null
+        val performer = cardActions ?: return null
+        val current = ActionCard.current(saved, shown.timestamp, System.currentTimeMillis(), wasReloaded = false)
+        val next = when {
+            !current.canAct -> current
+            !accept -> saved.copy(state = ActionCard.State.DISMISSED)
+            !answered.isComplete -> return null
+            else -> answered.copy(state = ActionCard.State.WORKING, outcome = "")
+        }
+        showCard(shown.id, next)
+        settingsViewModel.triggerHapticFeedback(type = HapticType.START_RESPONSE)
+        return viewModelScope.launch {
+            saveCard(convId, shown, next)
+            if (next.state != ActionCard.State.WORKING) return@launch
+            val result = performer.perform(next)
+            showCard(shown.id, result)
+            saveCard(convId, shown, result)
+            if (result.kind == ActionCard.Kind.CALL && result.state == ActionCard.State.DONE && isLiveVoiceActive()) {
+                // The call needs the microphone.
+                abortLiveVoiceSession?.invoke()
+            }
         }
     }
 
+    /** Another choice on an information card, such as walking instead of driving. */
+    fun chooseOnCard(message: Message, chosen: ActionCard) {
+        val convId = _currentConversationId.value ?: return
+        val performer = cardActions ?: return
+        showCard(message.id, chosen)
+        viewModelScope.launch {
+            val result = performer.choose(chosen)
+            // A slow answer mustn't undo a later tap.
+            val current = _messages.value.find { it.id == message.id }?.cards?.find { it.id == chosen.id }
+            val merged = result.copy(
+                choice = current?.choice ?: result.choice,
+                route = merge(current?.route, result.route)
+            )
+            showCard(message.id, merged)
+            saveCard(convId, message, merged)
+        }
+    }
+
+    private fun merge(shown: Route?, loaded: Route?): Route? =
+        if (shown == null || loaded == null) loaded else shown.mergedWith(loaded)
+
+    /** Opens what an information card shows in its own app; the card stays as it is. */
+    fun openShown(card: ActionCard): Job? {
+        val performer = cardActions ?: return null
+        return viewModelScope.launch {
+            val result = performer.perform(card)
+            if (result.state == ActionCard.State.FAILED) _errorMessage.value = result.outcome
+        }
+    }
+
+    private fun Message.with(card: ActionCard) = copy(cards = cards.map { if (it.id == card.id) card else it })
+
+    private fun showCard(messageId: String, card: ActionCard) {
+        _messages.value = _messages.value.map { if (it.id == messageId) it.with(card) else it }
+    }
+
+    /** `shown` stands in when the user has opened another conversation in the meantime. */
+    private suspend fun saveCard(convId: String, shown: Message, card: ActionCard) {
+        daexMemory?.saveMessage(convId, (_messages.value.find { it.id == shown.id } ?: shown).with(card))
+    }
+
+    /** A typed "yes" or "no" answers the one card that waits, without asking the model. */
+    @Suppress("ReturnCount")
+    private fun answerTyped(typed: String): Boolean {
+        val accept = ActionCard.answerIn(typed) ?: return false
+        val convId = _currentConversationId.value ?: return false
+        val message = _messages.value.lastOrNull { it.role == "model" } ?: return false
+        val card = message.cards.singleOrNull { it.state == ActionCard.State.WAITING } ?: return false
+        if (accept && !card.isComplete) return false
+        val job = answerCard(message, card, accept) ?: return false
+        val now = System.currentTimeMillis()
+        val said = Message(id = now.toString(), role = "user", content = typed, timestamp = now)
+        _messages.value = _messages.value + said
+        viewModelScope.launch {
+            daexMemory?.saveMessage(convId, said)
+            job.join()
+            val ended = _messages.value.find { it.id == message.id }?.cards?.find { it.id == card.id } ?: return@launch
+            val reply = Message(
+                id = (now + 1).toString(),
+                role = "model",
+                content = ended.outcome.ifEmpty { "Okay, I won't." },
+                timestamp = now + 1
+            )
+            _messages.value = _messages.value + reply
+            daexMemory?.saveMessage(convId, reply)
+        }
+        return true
+    }
+
+    /** Saves a finished reply with its cards. A new card replaces an unanswered one of its kind. */
+    private suspend fun finishReply(convId: String, modelMsgId: String, result: GenerationResult) {
+        val reply = _messages.value.find { it.id == modelMsgId }
+            ?.copy(tokensPerSecond = result.tokensPerSecond, cards = result.cards) ?: return
+        val kinds = result.cards.map { it.kind }.toSet()
+        val replaced = _messages.value.filter { message ->
+            message.id != modelMsgId && message.cards.any { it.canAct && it.kind in kinds }
+        }.map { message ->
+            message.copy(
+                cards = message.cards.map {
+                    if (it.canAct && it.kind in kinds) it.copy(state = ActionCard.State.EXPIRED) else it
+                }
+            )
+        }
+        val changed = (replaced + reply).associateBy { it.id }
+        _messages.value = _messages.value.map { changed[it.id] ?: it }
+        replaced.forEach { daexMemory?.saveMessage(convId, it) }
+        daexMemory?.saveMessageWithEmbedding(convId, reply)
+    }
+
+    @Suppress("ReturnCount", "LongMethod", "CyclomaticComplexMethod")
     fun submitPrompt(prompt: String) {
         if (prompt.isBlank() || _isGenerating.value) return
         if (settingsViewModel.modelStatus.value != ModelStatus.READY || !daexService.isLoaded()) {
             _errorMessage.value = "Model is not loaded yet."
             return
         }
+        if (answerTyped(prompt)) return
 
         viewModelScope.launch {
             // Wait for any in-flight background memory curation to fully stop before starting a
@@ -479,9 +598,6 @@ class ChatViewModel(
                         customSystemPrompt = settingsViewModel.customSystemPrompt.value,
                         isToolCallingEnabled = settingsViewModel.isToolCallingEnabled.value,
                         disabledToolIds = settingsViewModel.disabledToolIds.value,
-                        onRequestPermission = { toolName, description ->
-                            requestPermission(toolName, description)
-                        },
                         onStatusUpdate = { status ->
                             val updated = _messages.value.toMutableList()
                             val idx = updated.indexOfFirst { it.id == modelMsgId }
@@ -532,13 +648,7 @@ class ChatViewModel(
                     _tokenSpeed.value = result.tokensPerSecond
                     settingsViewModel.triggerHapticFeedback(type = HapticType.SUCCESS_COMPLETION)
 
-                    // Save final result to DB
-                    val updatedList = _messages.value
-                    val finalMsg = updatedList.find { it.id == modelMsgId }
-                    if (finalMsg != null) {
-                        val finalModelMsg = finalMsg.copy(tokensPerSecond = result.tokensPerSecond)
-                        daexMemory?.saveMessageWithEmbedding(convId, finalModelMsg)
-                    }
+                    finishReply(convId, modelMsgId, result)
 
                     // --- DEBUNCED GLOBAL MEMORY CURATION TRIGGER ---
                     curationJob?.cancel()
@@ -676,9 +786,6 @@ class ChatViewModel(
                         customSystemPrompt = settingsViewModel.customSystemPrompt.value,
                         isToolCallingEnabled = settingsViewModel.isToolCallingEnabled.value,
                         disabledToolIds = settingsViewModel.disabledToolIds.value,
-                        onRequestPermission = { toolName, description ->
-                            requestPermission(toolName, description)
-                        },
                         onStatusUpdate = { status ->
                             val updated = _messages.value.toMutableList()
                             val idx = updated.indexOfFirst { it.id == modelMsgId }
@@ -737,17 +844,13 @@ class ChatViewModel(
                                 ttsViewModel.speakLive(remaining)
                             }
                         }
+                        result.cards.filter { it.canAct }.forEach { ttsViewModel.speakLive(it.question) }
                     }
 
                     _tokenSpeed.value = result.tokensPerSecond
                     settingsViewModel.triggerHapticFeedback(type = HapticType.SUCCESS_COMPLETION)
 
-                    val updatedList = _messages.value
-                    val finalMsg = updatedList.find { it.id == modelMsgId }
-                    if (finalMsg != null) {
-                        val finalModelMsg = finalMsg.copy(tokensPerSecond = result.tokensPerSecond)
-                        daexMemory?.saveMessageWithEmbedding(convId, finalModelMsg)
-                    }
+                    finishReply(convId, modelMsgId, result)
                 } catch (e: Exception) {
                     val isCancellation = e is kotlinx.coroutines.CancellationException ||
                                          e is java.util.concurrent.CancellationException ||
@@ -1100,7 +1203,7 @@ class ChatViewModel(
                 }
 
                 val historyBlock = if (recentHistory.isNotEmpty()) {
-                    recentHistory.joinToString("\n") { "${it.role}: ${it.content}" }
+                    recentHistory.joinToString("\n") { "${it.role}: ${it.text}" }
                 } else {
                     "(No recent conversation history)"
                 }

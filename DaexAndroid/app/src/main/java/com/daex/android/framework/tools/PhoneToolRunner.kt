@@ -1,6 +1,7 @@
 package com.daex.android.framework.tools
 
 import android.util.Log
+import com.daex.android.framework.cards.ActionCard
 import com.daex.android.framework.turn.ToolRunner
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -23,6 +24,9 @@ class PhoneToolRunner(
 
     /** Whether any tool has started: from then on, the turn can't be tried again from the top. */
     val hasRun: Boolean get() = done.isNotEmpty()
+
+    /** The cards this turn's tools made, to be shown with the reply. */
+    val cards: List<ActionCard> get() = done.values.mapNotNull { it.card }
 
     fun has(name: String): Boolean = tools.any { it.name == name }
 

@@ -10,6 +10,7 @@ import com.daex.android.framework.ContextWindow
 import com.daex.android.framework.DaexService
 import com.daex.android.framework.GenerationResult
 import com.daex.android.framework.Message
+import com.daex.android.framework.cards.ActionCard
 import com.daex.android.ui.viewmodels.AudioSessionViewModel
 import com.daex.android.ui.viewmodels.ChatViewModel
 import com.daex.android.ui.viewmodels.ModelStatus
@@ -40,6 +41,7 @@ import java.io.File
  */
 private class FakeDaexService : DaexService {
     var nextResponse: String = "Hello! How can I help?"
+    var nextCards: List<ActionCard> = emptyList()
     private var loaded = false
 
     /** What the last turn was given, for checking what reaches the engine. */
@@ -69,7 +71,6 @@ private class FakeDaexService : DaexService {
         customSystemPrompt: String,
         isToolCallingEnabled: Boolean,
         disabledToolIds: Set<String>,
-        onRequestPermission: (suspend (String, String) -> Boolean)?,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
@@ -80,7 +81,7 @@ private class FakeDaexService : DaexService {
         lastMessages = messages
         lastSystemContext = systemContext
         nextResponse.split(" ").forEach { onToken("$it ") }
-        return GenerationResult(text = nextResponse, tokensPerSecond = 42.0)
+        return GenerationResult(text = nextResponse, tokensPerSecond = 42.0, cards = nextCards)
     }
 
     override suspend fun generateSilent(prompt: String, maxTokens: Int): String = nextResponse
@@ -149,7 +150,11 @@ class EndToEndScenarioTest {
             daexService = fakeDaexService,
             daexMemory = daexMemory,
             settingsViewModel = settingsViewModel,
-            ttsViewModel = ttsViewModel
+            ttsViewModel = ttsViewModel,
+            cardActions = {
+                performed += it
+                it.copy(state = ActionCard.State.DONE, outcome = "Started a call to ${it.about}.")
+            }
         )
         audioSessionViewModel = AudioSessionViewModel(
             context = null,
@@ -179,6 +184,8 @@ class EndToEndScenarioTest {
         }
         assertTrue("Condition was not met within ${timeoutMs}ms", condition())
     }
+
+    private val performed = mutableListOf<ActionCard>()
 
     @Test
     fun `full user journey - onboarding, model load, chat, pin, search, and a live-voice session`() = runBlocking {
@@ -268,5 +275,65 @@ class EndToEndScenarioTest {
         val answers = stored.filter { it.role == "model" && !ContextWindow.isSummary(it) }
         assertEquals(13, answers.size)
         assertTrue(answers.all { it.content.trim() == fakeDaexService.nextResponse })
+    }
+
+    private val mobile = ActionCard.Choice("mobile", "1", "Mom")
+    private val callMom = ActionCard("card-1", ActionCard.Kind.CALL, "Mom", choices = listOf(mobile))
+
+    /** Asks for a call; returns the reply that has the card. */
+    private suspend fun askForCard(card: ActionCard): Message {
+        settingsViewModel.loadModel(testModel)
+        awaitUntil { settingsViewModel.modelStatus.value == ModelStatus.READY }
+        fakeDaexService.nextResponse = ""
+        fakeDaexService.nextCards = listOf(card)
+        chatViewModel.submitPrompt("call mom")
+        awaitUntil(timeoutMs = 5000) { !chatViewModel.isGenerating.value && shown(card.id) != null }
+        return chatViewModel.messages.value.last { it.role == "model" }
+    }
+
+    private fun shown(cardId: String) = chatViewModel.messages.value.flatMap { it.cards }.find { it.id == cardId }
+
+    @Test
+    fun `a card acts once, and is remembered`() = runBlocking {
+        val reply = askForCard(callMom)
+        assertTrue(performed.isEmpty())
+        repeat(3) { chatViewModel.answerCard(reply, callMom, accept = true) }
+        awaitUntil { shown("card-1")?.state == ActionCard.State.DONE }
+        chatViewModel.answerCard(reply, callMom, accept = true)
+        assertEquals(1, performed.size)
+
+        val convId = chatViewModel.currentConversationId.value!!
+        awaitUntil {
+            val saved = runBlocking { daexMemory.getMessagesForConversationList(convId) }.flatMap { it.cards }
+            saved.singleOrNull()?.outcome == "Started a call to Mom."
+        }
+        fakeDaexService.nextCards = emptyList()
+        chatViewModel.submitPrompt("thanks, what did you just do?")
+        awaitUntil(timeoutMs = 5000) {
+            fakeDaexService.lastMessages.lastOrNull()?.content?.startsWith("thanks") == true
+        }
+        assertTrue(fakeDaexService.lastMessages.any { it.text == "(Started a call to Mom.)" })
+    }
+
+    @Test
+    fun `typing yes or no answers the card without the model`() = runBlocking {
+        askForCard(callMom)
+        chatViewModel.submitPrompt("Yes please")
+        awaitUntil { chatViewModel.messages.value.last().content == "Started a call to Mom." }
+        assertEquals(listOf("card-1"), performed.map { it.id })
+        assertEquals("call mom", fakeDaexService.lastMessages.last().content)
+
+        askForCard(callMom.copy(id = "card-2"))
+        chatViewModel.submitPrompt("no thanks")
+        awaitUntil { shown("card-2")?.state == ActionCard.State.DISMISSED }
+        assertEquals(1, performed.size)
+    }
+
+    @Test
+    fun `a new card of the same kind replaces one still waiting`() = runBlocking {
+        askForCard(callMom)
+        askForCard(callMom.copy(id = "card-2", title = "Dad"))
+        assertEquals(ActionCard.State.EXPIRED, shown("card-1")?.state)
+        assertEquals(ActionCard.State.WAITING, shown("card-2")?.state)
     }
 }

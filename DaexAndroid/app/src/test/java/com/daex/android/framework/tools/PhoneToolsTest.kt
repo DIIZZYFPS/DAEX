@@ -1,5 +1,6 @@
 package com.daex.android.framework.tools
 
+import com.daex.android.framework.cards.ActionCard
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
@@ -146,19 +147,37 @@ class PhoneToolsTest {
 
     // --- contacts
 
+    private fun people(found: Contacts.Found) = (found as Contacts.Found.People).entries.map { it.address }
+
     @Test
-    fun `an exact contact wins, and several people are asked about`() {
-        val mom = Contacts.Entry("Mom", "1")
+    fun `an exact contact wins, and several people are offered`() {
+        val mom =
+            listOf(Contacts.Entry("Mom", "310-1"), Contacts.Entry("Mom", "(310) 1"), Contacts.Entry("Mom", "3102"))
+        val one = Contacts.pick("mom", listOf(Contacts.Entry("Mom's work", "9")) + mom, "phone number")
+        assertEquals(listOf("310-1", "3102"), people(one))
+        assertTrue((one as Contacts.Found.People).isOnePerson)
+
         val sams = listOf("Sam Lee" to "2", "Sam Lee" to "3", "Sam Ortiz" to "4")
             .map { Contacts.Entry(it.first, it.second) }
-        val found = Contacts.pick("mom", listOf(Contacts.Entry("Mom's work", "9"), mom), "phone number")
-        assertEquals(Contacts.Found.One(mom), found)
-        val several = Contacts.pick("Sam", sams, "phone number") as Contacts.Found.Problem
-        assertTrue(several.text.contains("Sam Lee, Sam Ortiz"))
-        assertEquals("2", (Contacts.pick("Sam Lee", sams, "x") as Contacts.Found.One).entry.address)
+        val several = Contacts.pick("Sam", sams, "phone number")
+        assertEquals(listOf("2", "4"), people(several))
+        assertFalse((several as Contacts.Found.People).isOnePerson)
+
         assertTrue(Contacts.pick("Zed", emptyList(), "phone number") is Contacts.Found.Problem)
         assertTrue(Contacts.isPhoneNumber("310-555-0142"))
         assertFalse(Contacts.isPhoneNumber("Sam 2"))
+    }
+
+    @Test
+    fun `a card ends the turn and is kept for the reply`() = runBlocking {
+        val card = ActionCard("1", ActionCard.Kind.CALL, "Mom")
+        val runner = runner { ToolResult.confirm(card) }
+        val result = runner.run("phone_call", json("""{"who":"Mom"}"""))
+        assertTrue(result.endsTurn)
+        assertTrue(result.text.contains("NOT done"))
+        // Asked twice, shown once.
+        runner.run("phone_call", json("""{"who":"Mom"}"""))
+        assertEquals(listOf(card), runner.cards)
     }
 
     // --- weather
@@ -172,11 +191,11 @@ class PhoneToolsTest {
         )
         assertEquals(
             "Chicago, Illinois, Saturday, Dec 19: now 31°F and cloudy; snow, 20 to 33°F, 60% chance of rain or snow.",
-            Weather.describe("Chicago, Illinois", answer, 0, fahrenheit = true)
+            Weather.describe("Chicago, Illinois", Weather.read(answer, 0), "°F")
         )
         assertEquals(
             "Here, Sunday, Dec 20: clear, 25 to 40°C, 0% chance of rain or snow.",
-            Weather.describe("Here", answer, 1, fahrenheit = false)
+            Weather.describe("Here", Weather.read(answer, 1), "°C")
         )
     }
 }

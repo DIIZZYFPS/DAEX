@@ -44,8 +44,10 @@ have acted:
 | Plain questions that still used a tool | 7/48; none acted without asking |
 | A conversation several times the window | answered, from its newest part |
 
-Known misses: "tell 213-555-0101 I'll be home by six" opens the dialler, and "directions to the nearest
-hospital" shows hospitals on a map. The instructions and descriptions were tuned on the first set and the code
+With the information cards (set `facts`): 14 of 14 questions about distance, places and weather got the right card, and
+none of 5 that only sound like it did. Known misses: "tell 213-555-0101 I'll be home by six" offers a call, "how do I
+unclog a sink?" lists plumbers, and a text plus directions in one question sometimes gives only the text.
+The instructions and descriptions were tuned on the first set and the code
 guards on all three, so expect somewhat worse on new phrasings. Repeating a question tells little: the NPU gives
 nearly the same answer whatever the seed. Add questions instead.
 
@@ -56,18 +58,68 @@ The first version used a tool for 30 of 64 plain answers ("what can I cook with 
 - A lower temperature: 27 of 64. No real help.
 - Saying "questions, advice, ideas, recipes, writing and maths are yours to answer": 9 of 64.
 - The rest in code, since more wording fixed one case and broke another: past chats are only offered for
-  questions about the past, messages to "user" or "[name]" are refused, alarms and timers ask first unless the
-  question was about one, and units and "tonight" are worked out in Kotlin.
+  questions about the past, messages to "user" or "[name]" are refused, so are alarms and timers when the question
+  wasn't about one, and units and "tonight" are worked out in Kotlin.
 
 ## Adding a tool
 
 1. Describe it in `ToolRegistry.ALL`: a name, a few words for the model, as few parameters as possible. Ask for
    values the model can copy (a name, `HH:MM`, "90 seconds"), and work the rest out in Kotlin (`ToolTimes`, `Contacts`).
-2. Run it in `PhoneToolbox.execute`. Return `ToolResult.done` for an action, `ToolResult.ask` when the user has
+2. Run it in `PhoneToolbox.execute`. Return `ToolResult.confirm` with a card for an
+   action (`done` if it is harmless), `ToolResult.ask` when the user has
    to supply something, and plain `ToolResult` for information.
 3. Add cases to `HarnessBench`, including plain questions that merely mention the subject, and compare.
 
-Action cards have a place waiting: they replace the text of `ToolResult.reply`, with nothing new for the model.
+## Action cards
+
+The model picks the tool; Kotlin does the rest. `PhoneActions` returns `ToolResult.confirm(ActionCard)`, which ends the
+turn. The card is saved with its message, `ActionCardView` draws it, and `CardActions` does what it says once the user
+confirms, by tapping or by typing just "yes". The model is not asked again.
+
+- **A card works once.** It is marked as working before anything starts. It expires after an hour, or when a newer card
+  of its kind appears. One that was interrupted says so and can't be repeated.
+- **It says what happened, not what was meant.** A text is "sent" when the phone's radio reports it sent.
+- **Doubt becomes a choice.** Several people, numbers or ride apps are options on the card, not another question.
+- **The model reads the outcome later** through `Message.text`: "(Started a call to Mom.)", "(Waiting for the user to
+  confirm: ... Not done yet.)". After such a history it still made real calls, 12 of 12, and imitated none of it.
+- **Live voice reads the card out and waits for a tap.** A spoken yes isn't accepted: there is no transcript to check,
+  and a misheard one would place a call.
+
+### Information cards
+
+Weather, directions and places nearby answer in the chat: `ToolResult.show(card, text)`. The card is in state `SHOWN`,
+with nothing to confirm and no expiry. The turn goes on, and the model answers the question in a sentence from `text`.
+`InfoCardView` draws the card from `Route`, `Forecast` or `Place` (`CardFacts.kt`). Opening the maps app is optional.
+
+| What | Service | Gets |
+|---|---|---|
+| Place names, addresses | the phone's `Geocoder` (Google's on most phones) | the name, a wide area around the user |
+| "nearest pharmacy", shops by name | photon.komoot.io (OpenStreetMap) | the query, position to about 100 m |
+| Routes by car, bike, foot | routing.openstreetmap.de (OSRM) | exact start and destination |
+| Weather | open-meteo.com | position to about 1 km |
+
+- None needs a key. Photon and OSRM are free community servers for modest use: at most one route request a second, no
+  guarantees, and FOSSGIS advises against hardcoding its address in an app. **Before DAEX has many users, host these or
+  pay for a service**; only `Maps.kt` has to change.
+- They know no traffic and no public transport. The card says so.
+- Without a connection or a position, the card falls back to a button for the maps app.
+
+### Their pictures
+
+Each card has a braille dot picture (`DotArt`), and a route is plotted with its real bends (`RouteArt`, `RouteShape`).
+
+- They move when a card is new or its state changes, for about five seconds, and then rest. Old conversations are still,
+  and so is everything when animations are off in Android.
+- 12 steps a second, like a terminal. Only the canvas is redrawn.
+- The state shows in the dots: they dither in, a line passes over when it is done, some go missing when it failed, and
+  they crumble when it was put aside or expired.
+- Greys of the scheme's ramp only. Icarus's colour stays his.
+
+`CardGalleryTest` draws the cards on the PC and saves pictures to `app/build/cards`. Don't take screenshots of a phone
+for this: they catch whatever else is on it.
+
+SEND_SMS is a permission Google Play only grants to default messaging apps and a few exceptions. For a Play release,
+remove it from the manifest: texts then open in the messages app, filled in.
 
 ## Running the benchmark
 

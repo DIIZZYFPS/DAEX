@@ -6,16 +6,20 @@ object ToolRegistry {
         PhoneTool(
             "navigate",
             "Directions",
-            "Open directions in your maps app",
+            "Distance and travel time. Uses the internet: your location and the destination go to map services",
             true,
-            "Start directions to a place in Maps",
-            listOf(Param("destination", "Place or address"), Param("mode", "driving, walking or transit", false)),
+            "Directions, distance or travel time to a place",
+            listOf(
+                Param("destination", "Place or address"),
+                Param("from", "Start, only if the user named one", false),
+                Param("mode", "driving, walking, cycling or transit", false)
+            ),
             { "finding the way to ${it.text("destination")}" }
         ),
         PhoneTool(
             "find_places",
             "Places nearby",
-            "Show places near you in your maps app",
+            "What is close to you. Uses the internet: your location and what you look for go to a map service",
             true,
             "Show restaurants, shops or gas stations near the user on a map",
             listOf(Param("query", "What to look for")),
@@ -26,9 +30,9 @@ object ToolRegistry {
             "Weather",
             "Uses the internet: sends the place, or roughly where you are, to open-meteo.com",
             false,
-            "Get the weather forecast",
+            "Get the weather; without a place, it is for where the user is",
             listOf(
-                Param("place", "City; leave out for here", false),
+                Param("place", "City, only if the user named one", false),
                 Param("day", "today, tomorrow or a weekday", false)
             ),
             { "checking the weather" }
@@ -36,7 +40,7 @@ object ToolRegistry {
         PhoneTool(
             "phone_call",
             "Calls",
-            "Open the dialler for a contact or number; you press call",
+            "A card that calls a contact or number when you confirm",
             true,
             "Phone a person or number",
             listOf(Param("who", "Contact name or number")),
@@ -45,7 +49,7 @@ object ToolRegistry {
         PhoneTool(
             "send_message",
             "Texts",
-            "Write a text to a contact or number; you press send",
+            "A card with the text, to edit and send",
             true,
             "Text a person",
             listOf(Param("who", "Contact name or number"), Param("text", "The message")),
@@ -54,7 +58,7 @@ object ToolRegistry {
         PhoneTool(
             "send_email",
             "Email",
-            "Write an email; you press send",
+            "A card that opens the email in your mail app",
             true,
             "Draft an email",
             listOf(Param("to", "Recipient"), Param("subject", "Subject"), Param("body", "Body")),
@@ -81,7 +85,7 @@ object ToolRegistry {
         PhoneTool(
             "create_event",
             "Calendar",
-            "Fill in a calendar event; you press save",
+            "A card that opens the event in your calendar; you save it there",
             true,
             "Add a calendar event",
             listOf(Param("title", "Title"), Param("start", "YYYY-MM-DDTHH:MM")),
@@ -90,7 +94,7 @@ object ToolRegistry {
         PhoneTool(
             "request_ride",
             "Rides",
-            "Open Waymo or Uber for a ride; you book it",
+            "A card that opens Waymo or Uber; you book it there",
             true,
             "Order a ride: Waymo or Uber",
             listOf(Param("destination", "Where to"), Param("service", "waymo or uber", false)),
@@ -99,7 +103,7 @@ object ToolRegistry {
         PhoneTool(
             "open_app",
             "Apps",
-            "Open an installed app",
+            "A card that opens an installed app",
             true,
             "Open an installed app",
             listOf(Param("name", "App name")),
@@ -108,7 +112,7 @@ object ToolRegistry {
         PhoneTool(
             "play_media",
             "Music and video",
-            "Ask your music app to play something",
+            "A card that asks your music app to play something",
             true,
             "Play music, a podcast or a video",
             listOf(Param("query", "What to play")),
@@ -168,6 +172,21 @@ object ToolRegistry {
     /** Whether a time in `question` is this evening's: the model sometimes answers "9:45 tonight" with 09:45. */
     fun isForTonight(question: String): Boolean =
         eveningCue.containsMatchIn(question) && !morningCue.containsMatchIn(question)
+
+    private val writing = Regex("\\b(write|draft|compose|reword|rewrite|note|letter)\\b", RegexOption.IGNORE_CASE)
+
+    /** Whether the answer is a text for the user to have: "write a thank-you note". */
+    fun asksForAText(question: String) = writing.containsMatchIn(question)
+
+    private val bareWeather = Regex(
+        "(?:(?:what|how)(?:'s| is|s)? )?(?:the )?(weather|forecast)(?: like| looking)?" +
+            "( today| tomorrow| tonight| now| right now)?[?.! ]*",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** "How's the weather?" makes a small model ask where; with "here" in it, it looks it up. */
+    fun inFull(question: String) = bareWeather.matchEntire(question.trim())
+        ?.destructured?.let { (what, day) -> "What's the ${what.lowercase()} here${day.lowercase()}?" } ?: question
 
     val DEFAULT_DISABLED: Set<String> = ALL.filter { !it.defaultEnabled }.map { it.name }.toSet()
 

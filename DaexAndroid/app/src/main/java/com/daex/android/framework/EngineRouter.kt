@@ -55,7 +55,6 @@ class EngineRouter(
         customSystemPrompt: String,
         isToolCallingEnabled: Boolean,
         disabledToolIds: Set<String>,
-        onRequestPermission: (suspend (String, String) -> Boolean)?,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
@@ -64,7 +63,7 @@ class EngineRouter(
         onToken: (String) -> Unit
     ): GenerationResult = active.generateResponse(
         messages, systemContext, isReasoningEnabled, temperature, topK, topP, customSystemPrompt,
-        isToolCallingEnabled, disabledToolIds, onRequestPermission, onStatusUpdate, maxTokens,
+        isToolCallingEnabled, disabledToolIds, onStatusUpdate, maxTokens,
         isLiveVoiceActive, conversationId, searchDocuments, onToken
     )
 

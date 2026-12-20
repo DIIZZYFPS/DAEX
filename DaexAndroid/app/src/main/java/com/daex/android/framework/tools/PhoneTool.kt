@@ -1,5 +1,6 @@
 package com.daex.android.framework.tools
 
+import com.daex.android.framework.cards.ActionCard
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
@@ -17,10 +18,23 @@ data class Param(
  * describe an action it can't see, and the user doesn't wait for it to. The same goes for an action
  * that couldn't start: told "no contact found", the model said "I have drafted a message" anyway.
  *
- * This is where an action card belongs: a tool would return one in place of `reply`.
+ * A `card` to confirm ends the turn the same way: the user answers it in their own time. One that
+ * only informs doesn't.
  */
-data class ToolResult(val text: String, val reply: String? = null) {
+data class ToolResult(val text: String, val reply: String? = null, val card: ActionCard? = null) {
+    /** Nothing is left for the model to say. */
+    val endsTurn: Boolean get() = reply != null || card?.canAct == true
+
     companion object {
+        /** A card that informs; the model still answers the question, from `text`. */
+        fun show(card: ActionCard, text: String) =
+            ToolResult("$text\nThe user sees this on a card. Answer their question in one short sentence.", card = card)
+
+        fun confirm(card: ActionCard) = ToolResult(
+            "The user now sees a card to confirm this. It is NOT done yet: say it is ready to confirm, nothing more.",
+            card = card
+        )
+
         fun done(reply: String) = ToolResult(reply, reply)
 
         /** It couldn't act: `reply` says why, or asks the user for what is missing. */

@@ -1,5 +1,6 @@
 package com.daex.android
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +25,7 @@ import com.daex.android.data.DaexRagImpl
 import com.daex.android.data.ModelManager
 import com.daex.android.framework.DaexEmbedder
 import com.daex.android.framework.DeviceService
+import com.daex.android.framework.cards.CardActions
 import com.daex.android.framework.tools.RuntimePermissions
 import com.daex.android.ui.ChangelogModal
 import com.daex.android.ui.ChatDrawer
@@ -78,16 +80,25 @@ private val Place.screen: Screen
 
 class MainActivity : ComponentActivity() {
     private var permissionAnswer: CompletableDeferred<Boolean>? = null
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionAnswer?.complete(granted)
-    }
+    private var permissionAsked = ""
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            permissionAnswer?.complete(granted[permissionAsked] == true)
+        }
 
     /** Asks Android for a permission a tool needs, and waits for the user's answer. */
     private suspend fun askPermission(permission: String): Boolean = withContext(Dispatchers.Main) {
         permissionAnswer?.complete(false)
         val answer = CompletableDeferred<Boolean>()
         permissionAnswer = answer
-        permissionLauncher.launch(permission)
+        permissionAsked = permission
+        // Android only asks for the precise location together with the rough one.
+        val together = if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
+            arrayOf(permission, Manifest.permission.ACCESS_COARSE_LOCATION)
+        } else {
+            arrayOf(permission)
+        }
+        permissionLauncher.launch(together)
         answer.await()
     }
 
@@ -151,7 +162,8 @@ class MainActivity : ComponentActivity() {
                     daexRag = daexRag,
                     context = applicationContext,
                     settingsViewModel = settingsViewModel,
-                    ttsViewModel = ttsViewModel
+                    ttsViewModel = ttsViewModel,
+                    cardActions = CardActions(applicationContext, permissions)
                 )
             }
             val audioSessionViewModel = remember {

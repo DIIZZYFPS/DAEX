@@ -7,19 +7,21 @@ import com.daex.android.data.DaexMemory
 class PhoneToolbox(
     private val context: Context,
     private val memory: DaexMemory?,
-    private val permissions: RuntimePermissions
+    private val permissions: RuntimePermissions,
+    private val whereabouts: Whereabouts = PhoneWhereabouts(context, permissions)
 ) {
+    private val web = WebJson()
+
     /**
      * The tools for one turn, or null for none: the ones left on, if tools are on at all, and the
      * search of attached documents when there is one (a voice message has no text to look them up
      * with beforehand). `question` is what a small model is asked, if it is known: past chats are
-     * left out when it isn't about them. Without `onRequestPermission` nothing that needs a yes can run.
+     * left out when it isn't about them, and alarms and timers are refused.
      */
     @Suppress("LongParameterList")
     fun forTurn(
         isToolCallingEnabled: Boolean,
         disabledToolIds: Set<String>,
-        onRequestPermission: (suspend (String, String) -> Boolean)?,
         onStatusUpdate: ((String?) -> Unit)?,
         searchDocuments: (suspend (String) -> List<String>)?,
         question: String? = null
@@ -32,21 +34,23 @@ class PhoneToolbox(
             if (searchDocuments != null) add(ToolRegistry.SEARCH_DOCUMENTS)
         }
         if (tools.isEmpty()) return null
-        val actions = PhoneActions(context, Contacts(context, permissions), onRequestPermission ?: { _, _ -> false })
-        val weather = Weather(context, permissions)
-        // Alarms and timers run without asking, unless the question wasn't about one.
+        val actions = PhoneActions(context, Contacts(context, permissions), whereabouts, Maps(context, web))
+        val weather = Weather(whereabouts, web)
+        // Alarms and timers run without a card, so the question has to be about one.
         val unasked = if (question == null || ToolRegistry.asksForTheClock(question)) emptySet() else CLOCK_TOOLS
-        val confirm = onRequestPermission ?: { _, _ -> false }
         return PhoneToolRunner(tools, onStatusUpdate) { name, args ->
             if (name == ToolRegistry.SEARCH_DOCUMENTS.name) {
                 documents(searchDocuments?.invoke(args.text("query")).orEmpty())
             } else if (Contacts.isNobody(args.text("who").ifEmpty { args.text("to") })) {
                 // The model wrote its answer as a message to the user, or to "[name]".
+                // If a text is what the user wants, there it is.
+                val written = args.text("body").ifEmpty { args.text("text") }
+                if (written.length >= A_TEXT && ToolRegistry.asksForAText(question.orEmpty())) {
+                    return@PhoneToolRunner ToolResult("Shown to the user.", reply = written)
+                }
                 ToolResult("error: nothing was written. Give the user the answer, or the full text, here in the chat.")
-            } else if (name in unasked &&
-                !confirm(name, "Use your clock app: ${args.text("length") + args.text("time")}")
-            ) {
-                ToolResult("The user didn't want that. Answer their question instead, without a tool.")
+            } else if (name in unasked) {
+                ToolResult("error: the user didn't ask for that. Answer their question instead, without a tool.")
             } else {
                 execute(name, args, actions, weather, question.orEmpty())
             }
@@ -61,7 +65,7 @@ class PhoneToolbox(
         weather: Weather,
         question: String
     ) = when (name) {
-        "navigate" -> actions.navigate(args.text("destination"), args.text("mode"))
+        "navigate" -> actions.navigate(args.text("destination"), args.text("from"), args.text("mode"))
         "find_places" -> actions.findPlaces(args.text("query"))
         "get_weather" -> weather.forecast(args.text("place"), args.text("day"))
         "phone_call" -> actions.phoneCall(args.text("who"))
@@ -90,6 +94,7 @@ class PhoneToolbox(
         )
 
     private companion object {
+        const val A_TEXT = 40
         val CLOCK_TOOLS = setOf("set_alarm", "set_timer")
         const val CHAT_RESULTS = 5
         const val CHAT_CHARS = 300

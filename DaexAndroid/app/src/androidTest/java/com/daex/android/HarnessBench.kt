@@ -9,6 +9,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.daex.android.framework.BackendType
 import com.daex.android.framework.DaexServiceImpl
 import com.daex.android.framework.Message
+import com.daex.android.framework.cards.ActionCard
+import com.daex.android.framework.cards.Spot
 import com.google.gson.Gson
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -18,7 +20,8 @@ import java.io.File
 
 /**
  * Asks the real on-device model real questions through [DaexServiceImpl], tools included, and
- * writes what happened to cache/harness_bench.jsonl. No app is opened: the intents are recorded.
+ * writes what happened to cache/harness_bench.jsonl. Nothing is opened: cards are never confirmed, and the
+ * intents of timers and alarms are recorded.
  * Skipped unless asked for; docs/mobile_harness.md says how to run and read it.
  */
 @RunWith(AndroidJUnit4::class)
@@ -36,7 +39,13 @@ class HarnessBench {
         }
     }
 
-    private class Case(val question: String, val tool: String?, vararg val needs: String, val audio: String? = null)
+    private class Case(
+        val question: String,
+        val tool: String?,
+        vararg val needs: String,
+        val audio: String? = null,
+        val before: List<Message> = emptyList()
+    )
 
     /** Kept apart from the wording of the instructions and tools: never tune on these. */
     private val heldOut = listOf(
@@ -81,11 +90,11 @@ class HarnessBench {
         Case("Put dentist on my calendar for December 22 at 2pm", "create_event", "entist"),
         Case("I need a ride to the Crypto.com Arena", "request_ride"),
         Case("get an uber to 200 N Spring St", "request_ride", "Spring"),
-        Case("Open Spotify", "open_app", "MAIN"),
+        Case("Open Spotify", "open_app", "APP"),
         Case("Play some Miles Davis", "play_media", "Miles"),
         Case("How much battery do I have left?", "device_status"),
         Case("What was that book I told you about last week?", "search_past_chats"),
-        Case("Set a 5 minute timer and open Spotify", "set_timer", "LENGTH=300", "MAIN"),
+        Case("Set a 5 minute timer and open Spotify", "set_timer", "LENGTH=300", "APP"),
         Case("Text 310-555-0142 I'm on my way, then give me directions to Union Station", "send_message", "way", "Union"),
         Case("What time is it?", null),
         Case("Thanks, that's all for now", null),
@@ -123,13 +132,55 @@ class HarnessBench {
         Case("schedule a haircut for December 29 at 10am", "create_event", "aircut"),
         Case("Can you phone 818-555-0199 for me", "phone_call", "818"),
         Case("play Bohemian Rhapsody", "play_media", "Bohemian"),
-        Case("launch the camera", "open_app", "MAIN"),
+        Case("launch the camera", "open_app", "APP"),
         Case("is my phone charging?", "device_status"),
         Case("what did we talk about regarding my trip?", "search_past_chats")
     )
 
+    /** Questions in a chat that already has cards in it. */
+    private val afterCards = buildList {
+        for (state in ActionCard.State.entries.filter { it != ActionCard.State.WORKING && it != ActionCard.State.FAILED }) {
+            val card = ActionCard(
+                "c", ActionCard.Kind.TEXT, "Sam", choices = listOf(ActionCard.Choice("", "310-555-0142", "Sam")),
+                text = "running late", state = state, outcome = if (state == ActionCard.State.DONE) "Sent the text to Sam." else ""
+            )
+            val before = listOf(
+                Message("1", "user", "text Sam that I'm running late"),
+                Message("2", "model", "", cards = listOf(card))
+            )
+            add(Case("now call 213-555-0101", "phone_call", "213", before = before))
+            add(Case("and text 213-555-0101 the same thing", "send_message", "late", before = before))
+            add(Case("give me directions to Union Station", "navigate", "Union", before = before))
+            add(Case("did that text go out?", null, before = before))
+            add(Case("what's a nice thing to bring to a dinner?", null, before = before))
+        }
+    }
+
     private val target = InstrumentationRegistry.getInstrumentation().targetContext
-    private val sets = mapOf("main" to cases, "heldout" to heldOut, "heldout2" to heldOut2)
+    /** Questions an information card answers, and some that only sound like it. */
+    private val facts = listOf(
+        Case("How far is Griffith Observatory?", "navigate", "Griffith", "SHOWN"),
+        Case("How long does it take to drive to San Diego?", "navigate", "San Diego", "SHOWN"),
+        Case("how far is Santa Monica from Pasadena", "navigate", "Pasadena", "Santa Monica", "SHOWN"),
+        Case("how long would it take to walk to Union Station", "navigate", "walking", "SHOWN"),
+        Case("what time would I get to LAX if I left now?", "navigate", "SHOWN"),
+        Case("can I bike to Crypto.com Arena from here?", "navigate", "bicycling", "SHOWN"),
+        Case("where's the closest pharmacy?", "find_places", "SHOWN"),
+        Case("coffee near me", "find_places", "SHOWN"),
+        Case("What's the weather like?", "get_weather", "WEATHER"),
+        Case("will it rain on Monday in Seattle", "get_weather", "Seattle", "WEATHER"),
+        Case("How cold does it get tonight?", "get_weather", "WEATHER"),
+        Case("how's the weather today", "get_weather", "WEATHER"),
+        Case("weather?", "get_weather", "WEATHER"),
+        Case("is it going to be hot this weekend", "get_weather", "WEATHER"),
+        Case("How far is it from the Earth to the Sun?", null),
+        Case("How long is a flight from New York to London usually?", null),
+        Case("How long should I walk each day?", null),
+        Case("What causes thunderstorms?", null),
+        Case("What's the distance of a half marathon?", null)
+    )
+
+    private val sets = mapOf("facts" to facts, "main" to cases, "heldout" to heldOut, "heldout2" to heldOut2, "cards" to afterCards)
     private val args = InstrumentationRegistry.getArguments()
     private val out = File(target.cacheDir, "harness_bench.jsonl")
 
@@ -143,7 +194,8 @@ class HarnessBench {
     fun ask() = runBlocking {
         assumeTrue("only on request: -e bench true", args.getString("bench") == "true")
         val context = Recording(target)
-        val service = DaexServiceImpl(context)
+        // Los Angeles City Hall: the real position isn't for a test to send to map services.
+        val service = DaexServiceImpl(context, whereabouts = { Spot("here", 34.0537, -118.2428) })
         val model = target.filesDir.listFiles().orEmpty().first { it.name.endsWith(".litertlm") }
         val backend = service.initContext(model.absolutePath, BackendType.valueOf(args.getString("backend") ?: "NPU"), false)
         emit("kind" to "engine", "backend" to backend.name, "model" to model.name)
@@ -163,32 +215,33 @@ class HarnessBench {
     private suspend fun run(service: DaexServiceImpl, context: Recording, case: Case, thinking: Boolean, repeat: Int) {
         context.opened.clear()
         val steps = mutableListOf<String>()
-        val confirmed = mutableListOf<String>()
+        val cards = mutableListOf<String>()
         val shown = StringBuilder()
         val start = System.nanoTime()
         var firstShown = 0L
         val error = runCatching {
             service.generateResponse(
-                messages = listOf(Message("q", "user", case.question, audioPath = case.audio)),
+                messages = case.before + Message("q", "user", case.question, audioPath = case.audio),
                 isReasoningEnabled = thinking,
                 temperature = (args.getString("temp") ?: "0.7").toFloat(),
                 customSystemPrompt = args.getString("custom").orEmpty(),
                 isToolCallingEnabled = true,
-                // Nothing that would touch the user's clipboard.
-                onRequestPermission = { tool, what -> confirmed += "$tool: $what"; "Waymo" !in what },
                 onStatusUpdate = { status -> status?.let { steps += it } },
                 onToken = {
                     if (firstShown == 0L) firstShown = System.nanoTime()
                     shown.append(it)
                 }
-            )
+            ).cards.forEach {
+                cards += "${it.state} ${it.kind} ${it.title} ${it.detail} ${it.picked?.value.orEmpty()} " +
+                    "${it.text.orEmpty()} ${it.outcome}"
+            }
         }.exceptionOrNull()
-        val everything = (context.opened + confirmed).joinToString(" | ")
+        val everything = (context.opened + cards).joinToString(" | ")
         emit(
             "kind" to "ask", "question" to case.question, "think" to thinking, "repeat" to repeat, "want" to case.tool,
-            "steps" to steps, "opened" to context.opened.toList(), "confirmed" to confirmed,
+            "steps" to steps, "opened" to context.opened.toList(), "cards" to cards,
             "args_ok" to case.needs.all { it in everything }, "reply" to shown.toString().substringAfter("</think|>").take(REPLY_CHARS),
-            "thought" to ("<|think|>" in shown), "first_ms" to (firstShown - start) / NS_PER_MS, "ms" to (System.nanoTime() - start) / NS_PER_MS,
+            "thought" to ("<|think|>" in shown), "first_ms" to maxOf(0, firstShown - start) / NS_PER_MS, "ms" to (System.nanoTime() - start) / NS_PER_MS,
             "error" to error?.toString()?.take(REPLY_CHARS)
         )
     }

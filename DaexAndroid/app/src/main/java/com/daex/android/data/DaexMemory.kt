@@ -3,15 +3,16 @@ package com.daex.android.data
 import android.content.Context
 import com.daex.android.framework.DaexEmbedder
 import com.daex.android.framework.Message
+import com.daex.android.framework.cards.ActionCard
 import io.objectbox.BoxStore
 import io.objectbox.kotlin.query
 import io.objectbox.kotlin.toFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class Conversation(
@@ -116,6 +117,7 @@ class DaexMemory(
                     isPinned = message.isPinned,
                     isCompacted = message.isCompacted,
                     audioPath = message.audioPath,
+                    cards = ActionCard.toJson(message.cards),
                     embedding = embedding
                 )
             } else {
@@ -126,6 +128,7 @@ class DaexMemory(
                 entity.isPinned = message.isPinned
                 entity.isCompacted = message.isCompacted
                 entity.audioPath = message.audioPath
+                entity.cards = ActionCard.toJson(message.cards)
                 if (embedding != null) {
                     entity.embedding = embedding
                 }
@@ -369,6 +372,7 @@ class DaexMemory(
         isPinned = this.isPinned,
         isCompacted = this.isCompacted,
         audioPath = this.audioPath,
-        timestamp = this.timestamp
+        timestamp = this.timestamp,
+        cards = ActionCard.fromJson(this.cards)
     )
 }

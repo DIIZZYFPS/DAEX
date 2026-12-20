@@ -31,7 +31,7 @@ object ContextWindow {
     fun tokens(message: Message): Int {
         val audio = message.audioPath
             ?.let { File(it).length() / AUDIO_BYTES_PER_SECOND * AUDIO_TOKENS_PER_SECOND } ?: 0L
-        return MESSAGE_TOKENS + tokens(message.content) + audio.toInt()
+        return MESSAGE_TOKENS + tokens(message.text) + audio.toInt()
     }
 
     fun tokens(messages: List<Message>): Int = messages.sumOf { tokens(it) }
@@ -71,8 +71,8 @@ object ContextWindow {
                     val asked = if (message.audioPath != null) "(a voice message)" else message.content
                     lines += "- asked: ${clip(asked, ASKED_CHARS)}"
                 }
-                message.role == "model" && message.content.isNotBlank() ->
-                    lines += "  answered: ${clip(message.content, ANSWERED_CHARS)}"
+                message.role == "model" && message.text.isNotBlank() ->
+                    lines += "  answered: ${clip(message.text, ANSWERED_CHARS)}"
             }
         }
         var left = SUMMARY_CHARS

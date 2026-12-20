@@ -1,17 +1,19 @@
 package com.daex.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,26 +31,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.daex.android.ui.viewmodels.SettingsViewModel
-import com.daex.android.ui.viewmodels.OnboardingViewModel
+import com.daex.android.data.ModelManager
 import com.daex.android.domain.Model
 import com.daex.android.domain.ModelBank
-import com.daex.android.data.ModelManager
-import com.daex.android.ui.viewmodels.ModelStatus
 import com.daex.android.framework.BackendType
 import com.daex.android.framework.DeviceSpecs
-import com.daex.android.domain.PermissionRequest
 import com.daex.android.framework.Message
+import com.daex.android.framework.cards.ActionCard
 import com.daex.android.ui.components.AmbientAura
+import com.daex.android.ui.components.DaexButton
+import com.daex.android.ui.components.DaexLogo
 import com.daex.android.ui.components.MessageLine
 import com.daex.android.ui.components.SYSTEM_LOG_PREFIX
 import com.daex.android.ui.components.WorkLines
-import com.daex.android.ui.components.DaexButton
-import com.daex.android.ui.components.DaexLogo
 import com.daex.android.ui.components.drawVoiceWaveform
 import com.daex.android.ui.theme.DaexTheme
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import com.daex.android.ui.viewmodels.ModelStatus
+import com.daex.android.ui.viewmodels.OnboardingViewModel
+import com.daex.android.ui.viewmodels.SettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -1081,17 +1081,15 @@ private fun TutorialVisualPreview(pageIndex: Int) {
                 }
             }
             2 -> {
-                val request = remember {
-                    PermissionRequest(
-                        toolName = "storage",
-                        description = "Read storage details to size the memory buffers.",
-                        callback = kotlinx.coroutines.CompletableDeferred()
-                    )
-                }
+                val card = ActionCard(
+                    id = "tour_card",
+                    kind = ActionCard.Kind.TEXT,
+                    title = "Sam",
+                    text = "Running ten minutes late"
+                )
                 MessageLine(
-                    message = Message("tour_m2", "model", "I can check that for you."),
-                    isLastModel = true,
-                    activePermission = request
+                    message = Message("tour_m2", "model", "", cards = listOf(card)),
+                    isLastModel = true
                 )
             }
             3 -> {

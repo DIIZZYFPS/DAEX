@@ -2,11 +2,8 @@ package com.daex.android.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,12 +13,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.daex.android.domain.PermissionRequest
 import com.daex.android.framework.Message
+import com.daex.android.framework.cards.ActionCard
 import com.daex.android.ui.theme.DaexTheme
 import com.daex.android.ui.theme.DesignTokens
 import com.mikepenz.markdown.m3.Markdown
@@ -51,13 +47,17 @@ private fun MessageAction(text: String, active: Boolean, onClick: () -> Unit) {
 private fun speakerColor(speaker: String?, other: Color): Color =
     if (speaker == DesignTokens.Words.ICARUS) DaexTheme.colors.icarus else other
 
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun MessageLine(
     message: Message,
     isLastModel: Boolean = false,
     isGenerating: Boolean = false,
     tokenSpeed: Double = 0.0,
-    activePermission: PermissionRequest? = null,
+    /** Answers one of the message's cards; null where they are only shown. */
+    onCard: ((card: ActionCard, accept: Boolean) -> Unit)? = null,
+    /** Picks another choice on a card that informs. */
+    onChoose: ((card: ActionCard) -> Unit)? = null,
     isSpeaking: Boolean = false,
     onSpeak: (() -> Unit)? = null,
     onTogglePin: (() -> Unit)? = null,
@@ -128,7 +128,14 @@ fun MessageLine(
             }
         }
 
-        activePermission?.let { PermissionRequestCard(it) }
+        val isFresh = remember(message.id) { System.currentTimeMillis() - message.timestamp < FRESH_MS }
+        message.cards.forEach { card ->
+            if (card.state == ActionCard.State.SHOWN) {
+                InfoCardView(card, isFresh, onOpen = { onCard?.invoke(it, true) }, onChoose = { onChoose?.invoke(it) })
+            } else {
+                ActionCardView(card, isFresh) { edited, accept -> onCard?.invoke(edited, accept) }
+            }
+        }
 
         if (isLastModel && tokenSpeed > 0) {
             BasicText(
@@ -139,6 +146,9 @@ fun MessageLine(
         }
     }
 }
+
+/** A message this recent has just been written, not opened again: its cards may move. */
+private const val FRESH_MS = 30_000L
 
 /** The model's reasoning: one dim line ("thinking" while live), expandable to the full text. */
 @Composable
@@ -200,57 +210,4 @@ private fun BlinkingCaret() {
         style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.icarus, fontSize = 14.sp),
         modifier = Modifier.alpha(alpha)
     )
-}
-
-@Composable
-private fun PermissionRequestCard(request: PermissionRequest) {
-    val tones = DaexTheme.colors.tones
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, tones.faint, RoundedCornerShape(10.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        BasicText(
-            text = "wants to use ${request.toolName}",
-            style = DaexTheme.typography.mono.copy(color = DaexTheme.colors.warning, fontSize = 12.sp)
-        )
-        BasicText(
-            text = request.description,
-            style = DaexTheme.typography.body2.copy(color = tones.body, fontSize = 13.sp, lineHeight = 18.sp)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PermissionButton(text = "deny", emphasised = false, modifier = Modifier.weight(1f)) {
-                request.callback.complete(false)
-            }
-            PermissionButton(text = "allow", emphasised = true, modifier = Modifier.weight(1f)) {
-                request.callback.complete(true)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionButton(text: String, emphasised: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val tones = DaexTheme.colors.tones
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (emphasised) DaexTheme.colors.surfaceVariant else Color.Transparent)
-            .border(1.dp, if (emphasised) DaexTheme.colors.primary else tones.faint, RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        BasicText(
-            text = text,
-            style = DaexTheme.typography.mono.copy(
-                color = if (emphasised) tones.white else tones.soft,
-                fontSize = 12.sp
-            )
-        )
-    }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.daex.android.data.ModelManager
 import com.daex.android.domain.ModelBank
 import com.daex.android.framework.Message
+import com.daex.android.framework.cards.ActionCard
 import com.daex.android.ui.components.*
 import com.daex.android.ui.components.ChatTopBar
 import com.daex.android.ui.components.Place
@@ -104,7 +105,6 @@ fun ExecutionScreen(
     onSavedPromptsClose: () -> Unit
 ) {
     val messages by chatViewModel.messages.collectAsState()
-    val activePermission by chatViewModel.activePermission.collectAsState()
     val isGenerating by chatViewModel.isGenerating.collectAsState()
     val isReflecting by chatViewModel.isReflecting.collectAsState()
     val modelStatus by settingsViewModel.modelStatus.collectAsState()
@@ -333,7 +333,9 @@ fun ExecutionScreen(
     
     val lastMessageContent = messages.lastOrNull()?.content ?: ""
 
-    LaunchedEffect(messages.size, isGenerating, lastMessageContent) {
+    val lastMessageCards = messages.lastOrNull()?.cards?.size ?: 0
+
+    LaunchedEffect(messages.size, isGenerating, lastMessageContent, lastMessageCards) {
         if (messages.isNotEmpty() && autoScrollEnabled) {
             if (isGenerating || isAtBottom) {
                 listState.animateScrollToItem(messages.size)
@@ -602,7 +604,14 @@ fun ExecutionScreen(
                                     isLastModel = isLastModel,
                                     isGenerating = isGenerating,
                                     tokenSpeed = tokenSpeed,
-                                    activePermission = if (isLastModel) activePermission else null,
+                                    onCard = { card, accept ->
+                                        if (card.state == ActionCard.State.SHOWN) {
+                                            chatViewModel.openShown(card)
+                                        } else {
+                                            chatViewModel.answerCard(msg, card, accept)
+                                        }
+                                    },
+                                    onChoose = { card -> chatViewModel.chooseOnCard(msg, card) },
                                     isSpeaking = msg.id == speakingMessageId,
                                     onSpeak = if (isVoiceSessionActive || msg.role != "model") null else {
                                         { ttsViewModel.speakMessage(msg, isVoiceSessionActive) }

@@ -51,7 +51,7 @@ class DaexCoreMemoryImpl(private val context: Context) : DaexCoreMemory {
             val currentMemory = getMemoryContent()
 
             val conversationBlock = recentMessages.joinToString("\n") { msg ->
-                "${msg.role}: ${msg.content}"
+                "${msg.role}: ${msg.text}"
             }
 
             val compactorPrompt = buildString {

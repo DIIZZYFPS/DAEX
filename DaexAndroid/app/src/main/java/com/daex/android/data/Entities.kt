@@ -28,6 +28,8 @@ data class MessageEntity(
     var isPinned: Boolean = false,
     var isCompacted: Boolean = false,
     var audioPath: String? = null,
+    /** The action cards under it, as JSON (ActionCard). */
+    var cards: String? = null,
     
     @HnswIndex(dimensions = 512)
     var embedding: FloatArray? = null

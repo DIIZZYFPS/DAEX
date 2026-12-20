@@ -3,11 +3,16 @@ package com.daex.android.framework
 import android.content.Context
 import android.util.Log
 import com.daex.android.data.DaexMemory
+import com.daex.android.framework.cards.ActionCard
 import com.daex.android.framework.tools.PhoneToolRunner
 import com.daex.android.framework.tools.PhoneToolbox
+import com.daex.android.framework.tools.PhoneWhereabouts
 import com.daex.android.framework.tools.RuntimePermissions
+import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.framework.tools.ToolResult
+import com.daex.android.framework.tools.Whereabouts
 import com.daex.android.framework.turn.ReplyStream
+import com.daex.android.framework.turn.StrayCall
 import com.daex.android.framework.turn.TurnBudget
 import com.daex.android.framework.turn.TurnLoop
 import com.google.ai.edge.litertlm.Backend
@@ -51,8 +56,15 @@ data class Message(
     val isPinned: Boolean = false,
     val isCompacted: Boolean = false,
     val audioPath: String? = null,
-    val timestamp: Long = System.currentTimeMillis()
-)
+    val timestamp: Long = System.currentTimeMillis(),
+    /** What this reply offers to do, for the user to confirm. */
+    val cards: List<ActionCard> = emptyList()
+) {
+    /** The message as the model reads it later: with what became of its cards. */
+    val text: String
+        get() = (listOf(content).filter { it.isNotBlank() || cards.isEmpty() } + cards.map { it.summary })
+            .joinToString("\n")
+}
 
 @Suppress("LongParameterList")
 interface DaexService {
@@ -68,7 +80,6 @@ interface DaexService {
         customSystemPrompt: String = "",
         isToolCallingEnabled: Boolean = false,
         disabledToolIds: Set<String> = emptySet(),
-        onRequestPermission: (suspend (String, String) -> Boolean)? = null,
         onStatusUpdate: ((String?) -> Unit)? = null,
         maxTokens: Int = 1024,
         isLiveVoiceActive: Boolean = false,
@@ -89,16 +100,18 @@ interface DaexService {
 
 data class GenerationResult(
     val text: String,
-    val tokensPerSecond: Double
+    val tokensPerSecond: Double,
+    val cards: List<ActionCard> = emptyList()
 )
 
 @Suppress("TooManyFunctions")
 class DaexServiceImpl(
     private val context: Context,
     daexMemory: DaexMemory? = null,
-    permissions: RuntimePermissions = RuntimePermissions(context)
+    permissions: RuntimePermissions = RuntimePermissions(context),
+    whereabouts: Whereabouts = PhoneWhereabouts(context, permissions)
 ) : DaexService {
-    private val toolbox = PhoneToolbox(context, daexMemory, permissions)
+    private val toolbox = PhoneToolbox(context, daexMemory, permissions, whereabouts)
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var isLoaded = false
@@ -291,7 +304,6 @@ class DaexServiceImpl(
         customSystemPrompt: String,
         isToolCallingEnabled: Boolean,
         disabledToolIds: Set<String>,
-        onRequestPermission: (suspend (String, String) -> Boolean)?,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
@@ -322,7 +334,6 @@ class DaexServiceImpl(
             tools = toolbox.forTurn(
                 isToolCallingEnabled,
                 disabledToolIds,
-                onRequestPermission,
                 onStatusUpdate,
                 searchDocuments,
                 // A voice message has no text to go by.
@@ -333,7 +344,7 @@ class DaexServiceImpl(
         val actsFirst = turn.tools != null && isReasoningEnabled
         val acted = actsFirst && answer(turn, out, thinking = false, onlyAct = true)
         if (!acted) answer(turn, out, isReasoningEnabled, onlyAct = false)
-        return out.finish()
+        return out.finish().copy(cards = turn.tools?.cards.orEmpty())
     }
 
     /**
@@ -385,7 +396,7 @@ class DaexServiceImpl(
         thinking: Boolean,
         onlyAct: Boolean
     ): Boolean {
-        var outgoing = userMessage(turn.question, turn.question.content)
+        var outgoing = userMessage(turn.question, ToolRegistry.inFull(turn.question.content))
         var results = emptyList<ToolResult>()
         for (step in 1..MAX_STEPS) {
             val calls = try {
@@ -398,9 +409,10 @@ class DaexServiceImpl(
             // Reaching for a tool there isn't (a calculator, say) is a question, not an action.
             if (onlyAct && step == 1 && calls.none { tools.has(it.name) }) return false
             results = calls.map { tools.run(it.name, Gson().toJsonTree(it.arguments).asJsonObject) }
-            if (results.all { it.reply != null }) {
+            if (results.all { it.endsTurn }) {
                 // Acted: the tools say what they did, and the model isn't asked to.
-                out.say(results.mapNotNull { it.reply }.distinct().joinToString("\n"))
+                val replies = results.mapNotNull { it.reply }.distinct()
+                if (replies.isNotEmpty()) out.say(replies.joinToString("\n"))
                 // The model never heard back, so this conversation can't go on from here.
                 conversationSignature = null
                 return true
@@ -415,7 +427,8 @@ class DaexServiceImpl(
         }
         // Out of steps, or a later call couldn't be read: what the tools found is still worth having.
         conversationSignature = null
-        out.say(results.joinToString("\n") { it.reply ?: it.text })
+        val found = results.filter { it.card == null }.joinToString("\n") { it.reply ?: it.text }
+        if (found.isNotEmpty()) out.say(found)
         return true
     }
 
@@ -435,6 +448,7 @@ class DaexServiceImpl(
         // Whatever the runtime reports as a channel is thinking (the name is the model's own);
         // anything that still slips through inline in the content is caught by the splitter.
         val splitter = ThoughtChannelSplitter()
+        val stray = StrayCall()
         var stopped = false
         fun stop() {
             if (!stopped) active.cancelProcess()
@@ -447,7 +461,7 @@ class DaexServiceImpl(
                     onlyAct -> if (!part.isThought && part.text.isNotBlank()) stop()
                     part.isThought -> out.thinking(part.text)
                     else -> {
-                        out.reply(part.text)
+                        out.reply(stray.feed(part.text))
                         if (out.isFull) stop()
                     }
                 }
@@ -460,6 +474,10 @@ class DaexServiceImpl(
                 show(splitter.feed(reply.contents.toString()))
             }
             show(splitter.finish())
+            if (!stray.isEmpty && calls.isEmpty()) {
+                stray.answer()?.let(out::say)
+                    ?: check(out.hasStarted) { "Failed to parse tool calls: one was in the reply" }
+            }
         } catch (e: Exception) {
             // Stopping it ourselves ends the flow with an error too; a stop by the user doesn't count.
             currentCoroutineContext().ensureActive()
@@ -503,7 +521,7 @@ class DaexServiceImpl(
         val config = ConversationConfig(
             systemInstruction = LiteRtContents.of(system),
             initialMessages = fitting.map { message ->
-                val said = message.content
+                val said = message.text
                 val text = if (turn.isLiveVoiceActive) said else "[${ago(now - message.timestamp)}] $said"
                 if (message.role == "model") {
                     LiteRtMessage.model(LiteRtContents.of(text))
