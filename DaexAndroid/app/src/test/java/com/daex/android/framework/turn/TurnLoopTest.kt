@@ -1,8 +1,8 @@
 package com.daex.android.framework.turn
 
-import com.daex.android.framework.DeviceTimeTool
-import com.daex.android.framework.remote.LiteRtToolRunner
-import com.google.ai.edge.litertlm.tool
+import com.daex.android.framework.tools.PhoneToolRunner
+import com.daex.android.framework.tools.ToolRegistry
+import com.daex.android.framework.tools.ToolResult
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.runBlocking
@@ -138,13 +138,14 @@ class TurnLoopTest {
 
     @Test
     fun `the phone's own tools are offered in the OpenAI format and run by name`() = runBlocking {
-        val runner = LiteRtToolRunner(listOf(tool(DeviceTimeTool())))
-        val schema = runner.schemas()[0].asJsonObject
+        val runner = PhoneToolRunner(ToolRegistry.ALL) { name, args -> ToolResult("$name ${args.text("time")}") }
+        val schema = runner.schemas().map { it.asJsonObject }
+            .first { it.getAsJsonObject("function").get("name").asString == "set_alarm" }
         assertEquals("function", schema.get("type").asString)
-        val name = schema.getAsJsonObject("function").get("name").asString
-        assertTrue(schema.getAsJsonObject("function").get("description").asString.contains("time"))
-        assertEquals("object", schema.getAsJsonObject("function").getAsJsonObject("parameters").get("type").asString)
-        assertTrue(Regex("""\d{4}-\d{2}-\d{2}""").containsMatchIn(runner.run(name, "{}")))
-        assertTrue(runner.run("no_such_tool", "{}").contains("Tool not found"))
+        val parameters = schema.getAsJsonObject("function").getAsJsonObject("parameters")
+        assertEquals("object", parameters.get("type").asString)
+        assertEquals(listOf("time"), parameters.getAsJsonArray("required").map { it.asString })
+        assertEquals("set_alarm 06:30", runner.run("set_alarm", """{"time":"06:30"}"""))
+        assertTrue(runner.run("no_such_tool", "{}").contains("there is no tool called no_such_tool"))
     }
 }

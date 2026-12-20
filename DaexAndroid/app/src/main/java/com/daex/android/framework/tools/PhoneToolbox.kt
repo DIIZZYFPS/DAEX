@@ -1,0 +1,98 @@
+package com.daex.android.framework.tools
+
+import android.content.Context
+import com.daex.android.data.DaexMemory
+
+/** Runs what [ToolRegistry] lists. */
+class PhoneToolbox(
+    private val context: Context,
+    private val memory: DaexMemory?,
+    private val permissions: RuntimePermissions
+) {
+    /**
+     * The tools for one turn, or null for none: the ones left on, if tools are on at all, and the
+     * search of attached documents when there is one (a voice message has no text to look them up
+     * with beforehand). `question` is what a small model is asked, if it is known: past chats are
+     * left out when it isn't about them. Without `onRequestPermission` nothing that needs a yes can run.
+     */
+    @Suppress("LongParameterList")
+    fun forTurn(
+        isToolCallingEnabled: Boolean,
+        disabledToolIds: Set<String>,
+        onRequestPermission: (suspend (String, String) -> Boolean)?,
+        onStatusUpdate: ((String?) -> Unit)?,
+        searchDocuments: (suspend (String) -> List<String>)?,
+        question: String? = null
+    ): PhoneToolRunner? {
+        val tools = buildList {
+            if (isToolCallingEnabled) addAll(ToolRegistry.ALL.filter { it.name !in disabledToolIds })
+            if (question != null && !ToolRegistry.mayBeAboutThePast(question)) {
+                removeAll { it.name == "search_past_chats" }
+            }
+            if (searchDocuments != null) add(ToolRegistry.SEARCH_DOCUMENTS)
+        }
+        if (tools.isEmpty()) return null
+        val actions = PhoneActions(context, Contacts(context, permissions), onRequestPermission ?: { _, _ -> false })
+        val weather = Weather(context, permissions)
+        // Alarms and timers run without asking, unless the question wasn't about one.
+        val unasked = if (question == null || ToolRegistry.asksForTheClock(question)) emptySet() else CLOCK_TOOLS
+        val confirm = onRequestPermission ?: { _, _ -> false }
+        return PhoneToolRunner(tools, onStatusUpdate) { name, args ->
+            if (name == ToolRegistry.SEARCH_DOCUMENTS.name) {
+                documents(searchDocuments?.invoke(args.text("query")).orEmpty())
+            } else if (Contacts.isNobody(args.text("who").ifEmpty { args.text("to") })) {
+                // The model wrote its answer as a message to the user, or to "[name]".
+                ToolResult("error: nothing was written. Give the user the answer, or the full text, here in the chat.")
+            } else if (name in unasked &&
+                !confirm(name, "Use your clock app: ${args.text("length") + args.text("time")}")
+            ) {
+                ToolResult("The user didn't want that. Answer their question instead, without a tool.")
+            } else {
+                execute(name, args, actions, weather, question.orEmpty())
+            }
+        }
+    }
+
+    @Suppress("CyclomaticComplexMethod") // one line per tool
+    private suspend fun execute(
+        name: String,
+        args: ToolArgs,
+        actions: PhoneActions,
+        weather: Weather,
+        question: String
+    ) = when (name) {
+        "navigate" -> actions.navigate(args.text("destination"), args.text("mode"))
+        "find_places" -> actions.findPlaces(args.text("query"))
+        "get_weather" -> weather.forecast(args.text("place"), args.text("day"))
+        "phone_call" -> actions.phoneCall(args.text("who"))
+        "send_message" -> actions.sendMessage(args.text("who"), args.text("text"))
+        "send_email" -> actions.sendEmail(args.text("to"), args.text("subject"), args.text("body"))
+        "set_alarm" -> actions.setAlarm(args.text("time"), args.text("label"), ToolRegistry.isForTonight(question))
+        "set_timer" -> actions.setTimer(args.text("length"))
+        "create_event" -> actions.createEvent(args.text("title"), args.text("start"))
+        "request_ride" -> actions.requestRide(args.text("destination"), args.text("service"))
+        "open_app" -> actions.openApp(args.text("name"))
+        "play_media" -> actions.playMedia(args.text("query"))
+        "device_status" -> actions.deviceStatus()
+        "search_past_chats" -> ToolResult(searchChats(args.text("query")))
+        else -> ToolResult("error: $name does nothing yet.")
+    }
+
+    private suspend fun searchChats(query: String): String {
+        val found = memory?.searchMessages(query, maxResults = CHAT_RESULTS).orEmpty()
+        if (found.isEmpty()) return "Nothing about that in earlier conversations."
+        return found.joinToString("\n") { "${it.message.role}: ${it.message.content.take(CHAT_CHARS)}" }
+    }
+
+    private fun documents(found: List<String>) =
+        ToolResult(
+            found.take(DOCUMENT_RESULTS).joinToString("\n---\n").ifEmpty { "Nothing about that in the documents." }
+        )
+
+    private companion object {
+        val CLOCK_TOOLS = setOf("set_alarm", "set_timer")
+        const val CHAT_RESULTS = 5
+        const val CHAT_CHARS = 300
+        const val DOCUMENT_RESULTS = 3
+    }
+}

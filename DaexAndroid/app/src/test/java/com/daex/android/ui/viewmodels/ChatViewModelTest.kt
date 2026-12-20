@@ -41,58 +41,6 @@ class ChatViewModelTest {
         thoughtContent: String? = null
     ) = Message(id = id, role = role, content = content, isPinned = isPinned, thoughtContent = thoughtContent)
 
-    // --- pruneToolOutputs ---
-
-    @Test
-    fun `pruneToolOutputs summarizes long multi-line model output`() {
-        val viewModel = viewModel()
-        val longContent = (1..30).joinToString("\n") { "line $it of a very verbose tool dump" }
-        val msg = message(role = "model", content = longContent)
-
-        val pruned = viewModel.pruneToolOutputs(listOf(msg))
-
-        assertTrue(pruned[0].content.startsWith("[Verbose tool output pruned:"))
-        assertTrue(pruned[0].content.contains("30 lines"))
-    }
-
-    @Test
-    fun `pruneToolOutputs leaves long single-line model output untouched`() {
-        val viewModel = viewModel()
-        val longSingleLine = "x".repeat(900)
-        val msg = message(role = "model", content = longSingleLine)
-
-        val pruned = viewModel.pruneToolOutputs(listOf(msg))
-
-        assertEquals(longSingleLine, pruned[0].content)
-    }
-
-    @Test
-    fun `pruneToolOutputs leaves short model messages and user messages untouched`() {
-        val viewModel = viewModel()
-        val shortModel = message(role = "model", content = "short reply")
-        val longUser = message(id = "msg-2", role = "user", content = "a".repeat(2000))
-
-        val pruned = viewModel.pruneToolOutputs(listOf(shortModel, longUser))
-
-        assertEquals("short reply", pruned[0].content)
-        assertEquals("a".repeat(2000), pruned[1].content)
-    }
-
-    // --- estimateTokens / estimateMessageTokens ---
-
-    @Test
-    fun `estimateTokens divides character count by 4`() {
-        val viewModel = viewModel()
-        assertEquals(10, viewModel.estimateTokens("x".repeat(40)))
-    }
-
-    @Test
-    fun `estimateMessageTokens includes thought content`() {
-        val viewModel = viewModel()
-        val msg = message(content = "x".repeat(20), thoughtContent = "y".repeat(20))
-        assertEquals(10, viewModel.estimateMessageTokens(msg))
-    }
-
     // --- submitPrompt guards ---
 
     @Test

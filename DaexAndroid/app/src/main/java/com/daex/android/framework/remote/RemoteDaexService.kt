@@ -6,9 +6,11 @@ import com.daex.android.framework.BackendType
 import com.daex.android.framework.DaexService
 import com.daex.android.framework.GenerationResult
 import com.daex.android.framework.Message
+import com.daex.android.framework.ago
 import com.daex.android.framework.assistantInstructions
 import com.daex.android.framework.desk.DeskAddress
-import com.daex.android.framework.deviceTools
+import com.daex.android.framework.tools.PhoneToolbox
+import com.daex.android.framework.tools.RuntimePermissions
 import com.daex.android.framework.turn.ChatModel
 import com.daex.android.framework.turn.ChatReply
 import com.daex.android.framework.turn.ChatRequest
@@ -34,10 +36,13 @@ import java.util.concurrent.TimeUnit
  * sends the history.
  */
 class RemoteDaexService(
-    private val context: Context,
-    private val daexMemory: DaexMemory?,
+    context: Context,
+    daexMemory: DaexMemory?,
+    permissions: RuntimePermissions = RuntimePermissions(context),
     private val http: OkHttpClient = defaultHttp()
 ) : DaexService {
+
+    private val toolbox = PhoneToolbox(context, daexMemory, permissions)
 
     @Volatile private var endpoint: String? = null
     private var modelName: String? = null
@@ -95,24 +100,23 @@ class RemoteDaexService(
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
         conversationId: String?,
+        searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult {
         val base = checkNotNull(endpoint) { NOT_CONNECTED }
+        val phoneTools =
+            toolbox.forTurn(isToolCallingEnabled, disabledToolIds, onRequestPermission, onStatusUpdate, searchDocuments)
         val system = assistantInstructions(
             where = "assistant, running on the user's desktop computer and used from their phone " +
                 "(the tools, memory and documents are the phone's)",
             isLiveVoiceActive = isLiveVoiceActive,
-            isToolCallingEnabled = isToolCallingEnabled,
-            disabledToolIds = disabledToolIds,
+            hasTools = phoneTools != null,
             customSystemPrompt = customSystemPrompt,
             systemContext = systemContext,
-            maxTokens = maxTokens
+            maxTokens = maxTokens,
+            hasHistory = messages.size > 1
         )
-        val tools: ToolRunner = if (isToolCallingEnabled) {
-            LiteRtToolRunner(deviceTools(context, daexMemory, disabledToolIds, onRequestPermission, onStatusUpdate))
-        } else {
-            NoTools
-        }
+        val tools: ToolRunner = phoneTools ?: NoTools
         val sink = ThinkingMarkers(onToken)
         val model = Measured(
             OpenAiChatModel(http, base, modelName, Sampling(temperature, topP, topK, isReasoningEnabled)) { call = it }
@@ -196,15 +200,11 @@ class RemoteDaexService(
         /** llama-server's own port: only for a Portal from before it lent the model. */
         const val LLAMA_PORT = 8080
         private const val NOT_CONNECTED = "The desktop model isn't connected."
-        private const val MS_PER_SECOND = 1000
         private const val THINK_OPEN = "<|think|>"
         private const val THINK_CLOSE = "</think|>"
         private const val SILENT_TEMPERATURE = 0.3f
         private const val SILENT_TOP_K = 40
         private const val TENTHS = 10.0
-        private const val SECONDS_PER_MINUTE = 60L
-        private const val MINUTES_PER_HOUR = 60L
-        private const val HOURS_PER_DAY = 24L
         private const val CONNECT_SECONDS = 10L
 
         private val UNANSWERED = mapOf(
@@ -241,17 +241,6 @@ class RemoteDaexService(
             val text = message.content.ifBlank { if (message.audioPath != null) "[voice message]" else "" }
             if (role == null || text.isEmpty()) return null
             return TurnLoop.message(role, if (isLiveVoiceActive) text else "[${ago(now - message.timestamp)}] $text")
-        }
-
-        private fun ago(ms: Long): String {
-            val seconds = ms / MS_PER_SECOND
-            return when {
-                seconds < SECONDS_PER_MINUTE -> "just now"
-                seconds < SECONDS_PER_MINUTE * MINUTES_PER_HOUR -> "${seconds / SECONDS_PER_MINUTE}m ago"
-                seconds < SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY ->
-                    "${seconds / (SECONDS_PER_MINUTE * MINUTES_PER_HOUR)}h ago"
-                else -> "${seconds / (SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY)}d ago"
-            }
         }
     }
 }

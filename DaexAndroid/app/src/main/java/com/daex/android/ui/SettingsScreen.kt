@@ -21,7 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.daex.android.framework.ToolRegistry
+import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.ui.components.Group
 import com.daex.android.ui.components.LinkRow
 import com.daex.android.ui.components.PageHeader
@@ -127,7 +127,7 @@ private fun IcarusLinks(
             chatViewModel.loadCoreMemory()
             editingMemory = true
         }
-        val tools = ToolRegistry.ALL.count { it.id !in disabled }
+        val tools = ToolRegistry.ALL.count { it.name !in disabled }
         LinkRow("tools", value = if (toolsOn) "$tools on" else "off") { onOpen(SettingsPage.TOOLS) }
         LinkRow("voice", value = if (speaks) voiceName(voice) else "off") { onOpen(SettingsPage.VOICE) }
         LinkRow("answers", value = warmth(temperature)) { onOpen(SettingsPage.ANSWERS) }

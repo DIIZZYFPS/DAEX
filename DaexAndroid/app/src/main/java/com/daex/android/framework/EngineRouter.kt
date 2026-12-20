@@ -60,11 +60,12 @@ class EngineRouter(
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
         conversationId: String?,
+        searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult = active.generateResponse(
         messages, systemContext, isReasoningEnabled, temperature, topK, topP, customSystemPrompt,
         isToolCallingEnabled, disabledToolIds, onRequestPermission, onStatusUpdate, maxTokens,
-        isLiveVoiceActive, conversationId, onToken
+        isLiveVoiceActive, conversationId, searchDocuments, onToken
     )
 
     companion object {

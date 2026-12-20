@@ -1,0 +1,182 @@
+package com.daex.android.framework.tools
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+class PhoneToolsTest {
+
+    private val ran = mutableListOf<String>()
+    private val statuses = mutableListOf<String?>()
+    private fun runner(result: () -> ToolResult = { ToolResult("ok") }) =
+        PhoneToolRunner(ToolRegistry.ALL, { statuses += it }) { name, _ ->
+            ran += name
+            result()
+        }
+
+    private fun json(text: String): JsonObject = JsonParser.parseString(text).asJsonObject
+
+    // --- the list of tools
+
+    @Test
+    fun `the tools are ones the model can handle`() {
+        val names = ToolRegistry.ALL.map { it.name }
+        assertEquals(names.size, names.toSet().size)
+        // Collides with Gemma's own syntax: every use failed to parse.
+        assertFalse("call" in names)
+        // 30 tools set off actions in plain conversation; 14 didn't. Measure before raising this.
+        assertTrue(names.size <= 14)
+    }
+
+    @Test
+    fun `a choice saved for the old tools carries over without turning new ones on`() {
+        val everythingOn = ToolRegistry.migrateDisabled(emptySet())
+        assertEquals(setOf("get_weather"), everythingOn)
+        val someOff = ToolRegistry.migrateDisabled(setOf("launchApp", "recallMemory", "runIntent"))
+        assertEquals(setOf("open_app", "search_past_chats", "get_weather"), someOff)
+    }
+
+    // --- running them
+
+    @Test
+    fun `the same call twice in a turn runs once`() = runBlocking {
+        val runner = runner { ToolResult.done("Timer set.") }
+        assertFalse(runner.hasRun)
+        repeat(2) { assertEquals("Timer set.", runner.run("set_timer", json("""{"length":"5 minutes"}""")).reply) }
+        runner.run("set_timer", json("""{"length":"6 minutes"}"""))
+        assertEquals(2, ran.size)
+        assertTrue(runner.hasRun)
+        assertEquals(listOf("setting a timer...", null), statuses.take(2))
+    }
+
+    @Test
+    fun `what goes wrong is told to the model, not thrown`() = runBlocking {
+        val runner = runner { error("no signal") }
+        assertTrue(runner.run("set_timer", json("""{"length":"5 minutes"}""")).text.contains("no signal"))
+        assertNull(statuses.last())
+        assertTrue(runner.has("set_timer") && !runner.has("calculate"))
+        assertTrue(runner.run("calculate", json("{}")).text.contains("no tool called calculate"))
+        assertTrue(runner.run("send_message", json("""{"who":"Sam"}""")).text.contains("needs text"))
+        assertTrue(runner.run("set_timer", "not json").contains("not a JSON object"))
+        assertEquals(1, ran.size)
+    }
+
+    @Test
+    fun `arguments are read leniently`() {
+        val args = ToolArgs(json("""{"a":12,"b":"12.5 minutes","c":null,"d":" x "}"""))
+        assertEquals(12.0, args.number("a")!!, 0.0)
+        assertEquals(12.5, args.number("b")!!, 0.0)
+        assertNull(args.number("c"))
+        assertEquals("x", args.text("d"))
+        assertEquals("", args.text("missing"))
+    }
+
+    // --- times
+
+    @Test
+    fun `times are read the ways a model writes them`() {
+        assertEquals(LocalTime.of(19, 15), ToolTimes.time("19:15"))
+        assertEquals(LocalTime.of(19, 15), ToolTimes.time("7:15 PM"))
+        assertEquals(LocalTime.of(7, 0), ToolTimes.time("7am"))
+        assertEquals(LocalTime.of(0, 5), ToolTimes.time("12:05 a.m."))
+        listOf("7", "25:00", "noonish", "10:75").forEach { assertNull(it, ToolTimes.time(it)) }
+        assertEquals(LocalDateTime.of(2026, 12, 22, 14, 0), ToolTimes.dateTime("2026-12-22T14:00"))
+        assertEquals(LocalDateTime.of(2026, 12, 22, 14, 0), ToolTimes.dateTime("2026-12-22 14:00:00"))
+        assertNull(ToolTimes.dateTime("December 22"))
+    }
+
+    @Test
+    fun `days are counted from today`() {
+        val saturday = LocalDate.of(2026, 12, 19)
+        assertEquals(0, ToolTimes.daysAhead("", saturday))
+        assertEquals(1, ToolTimes.daysAhead("Tomorrow", saturday))
+        assertEquals(6, ToolTimes.daysAhead("this Friday", saturday))
+        assertEquals(0, ToolTimes.daysAhead("saturday", saturday))
+        assertEquals(3, ToolTimes.daysAhead("2026-12-22", saturday))
+        assertNull(ToolTimes.daysAhead("someday", saturday))
+        assertEquals("1 hour 30 minutes", ToolTimes.sayLength(5_400))
+        assertEquals("45 seconds", ToolTimes.sayLength(45))
+    }
+
+    @Test
+    fun `timer lengths keep their unit`() {
+        val lengths = mapOf(
+            "90 seconds" to 90, "12 minutes" to 720, "12" to 720, "1 hour 30 minutes" to 5_400, "1h30m" to 5_400,
+            "1.5 hours" to 5_400, "half an hour" to 1_800, "an hour and a half" to 5_400, "10-minute" to 600
+        )
+        lengths.forEach { (text, seconds) -> assertEquals(text, seconds, ToolTimes.length(text)) }
+        assertNull(ToolTimes.length("a while"))
+    }
+
+    @Test
+    fun `past chats are for questions about the past`() {
+        listOf(
+            "What was that book I told you about last week?",
+            "what did I say my wifi password was?",
+            "Do you remember my dentist?"
+        ).forEach { assertTrue(it, ToolRegistry.mayBeAboutThePast(it)) }
+        listOf("I can't sleep. Any tips?", "How long do I boil an egg?", "My sister called me yesterday")
+            .forEach { assertFalse(it, ToolRegistry.mayBeAboutThePast(it)) }
+    }
+
+    @Test
+    fun `an unasked timer and a message to nobody are caught`() {
+        assertTrue(ToolRegistry.asksForTheClock("remind me in half an hour"))
+        assertTrue(ToolRegistry.asksForTheClock("Wake me at five"))
+        assertFalse(ToolRegistry.asksForTheClock("How long do I boil an egg?"))
+        listOf("user", "the user", "[Teacher's Email Address]").forEach { assertTrue(it, Contacts.isNobody(it)) }
+        listOf("Mom", "Usher", "310-555-0142", "").forEach { assertFalse(it, Contacts.isNobody(it)) }
+    }
+
+    @Test
+    fun `tonight is in the evening`() {
+        assertEquals(LocalTime.of(21, 45), ToolTimes.evening(LocalTime.of(9, 45)))
+        assertEquals(LocalTime.of(19, 15), ToolTimes.evening(LocalTime.of(19, 15)))
+        assertTrue(ToolRegistry.isForTonight("alarm at 9:45 tonight please"))
+        assertFalse(ToolRegistry.isForTonight("I'm tired tonight, wake me at 7 tomorrow"))
+    }
+
+    // --- contacts
+
+    @Test
+    fun `an exact contact wins, and several people are asked about`() {
+        val mom = Contacts.Entry("Mom", "1")
+        val sams = listOf("Sam Lee" to "2", "Sam Lee" to "3", "Sam Ortiz" to "4")
+            .map { Contacts.Entry(it.first, it.second) }
+        val found = Contacts.pick("mom", listOf(Contacts.Entry("Mom's work", "9"), mom), "phone number")
+        assertEquals(Contacts.Found.One(mom), found)
+        val several = Contacts.pick("Sam", sams, "phone number") as Contacts.Found.Problem
+        assertTrue(several.text.contains("Sam Lee, Sam Ortiz"))
+        assertEquals("2", (Contacts.pick("Sam Lee", sams, "x") as Contacts.Found.One).entry.address)
+        assertTrue(Contacts.pick("Zed", emptyList(), "phone number") is Contacts.Found.Problem)
+        assertTrue(Contacts.isPhoneNumber("310-555-0142"))
+        assertFalse(Contacts.isPhoneNumber("Sam 2"))
+    }
+
+    // --- weather
+
+    @Test
+    fun `a forecast becomes a sentence`() {
+        val answer = json(
+            """{"current":{"temperature_2m":30.6,"weather_code":3},"daily":{"time":["2026-12-19","2026-12-20"],
+            "weather_code":[71,0],"temperature_2m_max":[33.2,40.1],"temperature_2m_min":[20.4,25.0],
+            "precipitation_probability_max":[60,null]}}"""
+        )
+        assertEquals(
+            "Chicago, Illinois, Saturday, Dec 19: now 31°F and cloudy; snow, 20 to 33°F, 60% chance of rain or snow.",
+            Weather.describe("Chicago, Illinois", answer, 0, fahrenheit = true)
+        )
+        assertEquals(
+            "Here, Sunday, Dec 20: clear, 25 to 40°C, 0% chance of rain or snow.",
+            Weather.describe("Here", answer, 1, fahrenheit = false)
+        )
+    }
+}

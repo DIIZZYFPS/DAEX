@@ -6,6 +6,7 @@ import com.daex.android.data.DaexPreferences
 import com.daex.android.data.MyObjectBox
 import com.daex.android.domain.Model
 import com.daex.android.framework.BackendType
+import com.daex.android.framework.ContextWindow
 import com.daex.android.framework.DaexService
 import com.daex.android.framework.GenerationResult
 import com.daex.android.framework.Message
@@ -41,6 +42,10 @@ private class FakeDaexService : DaexService {
     var nextResponse: String = "Hello! How can I help?"
     private var loaded = false
 
+    /** What the last turn was given, for checking what reaches the engine. */
+    var lastMessages: List<Message> = emptyList()
+    var lastSystemContext: String = ""
+
     override suspend fun initContext(
         modelPath: String,
         backendType: BackendType,
@@ -69,8 +74,11 @@ private class FakeDaexService : DaexService {
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
         conversationId: String?,
+        searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult {
+        lastMessages = messages
+        lastSystemContext = systemContext
         nextResponse.split(" ").forEach { onToken("$it ") }
         return GenerationResult(text = nextResponse, tokensPerSecond = 42.0)
     }
@@ -228,5 +236,37 @@ class EndToEndScenarioTest {
         assertEquals(VoiceState.LISTENING, audioSessionViewModel.voiceState.value)
         assertTrue(audioSessionViewModel.isLiveVoiceActive.value)
         assertTrue(chatViewModel.isLiveVoiceActive())
+    }
+
+    @Test
+    fun `a long conversation is summarised and the question is still what gets asked`() = runBlocking {
+        settingsViewModel.loadModel(testModel)
+        awaitUntil { settingsViewModel.modelStatus.value == ModelStatus.READY }
+        // Long, many-lined answers: the old pruning replaced exactly these in the database.
+        fakeDaexService.nextResponse = (1..40).joinToString("\n") { "line $it of a long and useful answer" }
+        suspend fun ask(question: String) {
+            chatViewModel.submitPrompt(question)
+            awaitUntil(timeoutMs = 5000) {
+                fakeDaexService.lastMessages.lastOrNull()?.content == question && !chatViewModel.isGenerating.value
+            }
+        }
+        repeat(12) { ask("question number $it, please") }
+
+        ask("what is the last thing I asked?")
+
+        val sent = fakeDaexService.lastMessages
+        assertEquals("what is the last thing I asked?", sent.last().content)
+        assertEquals("user", sent.first().role)
+        assertTrue(sent.none { it.role == "system" || ContextWindow.isSummary(it) })
+        assertTrue(ContextWindow.tokens(sent) < 2_816)
+        assertTrue(fakeDaexService.lastSystemContext.contains("<earlier_in_this_chat>"))
+        assertTrue(fakeDaexService.lastSystemContext.contains("asked: question number"))
+
+        val stored = daexMemory.getRecentHistory(chatViewModel.currentConversationId.value!!)
+        assertEquals(1, stored.count { ContextWindow.isSummary(it) && !it.isCompacted })
+        // Nothing the user or the assistant said was changed or lost.
+        val answers = stored.filter { it.role == "model" && !ContextWindow.isSummary(it) }
+        assertEquals(13, answers.size)
+        assertTrue(answers.all { it.content.trim() == fakeDaexService.nextResponse })
     }
 }

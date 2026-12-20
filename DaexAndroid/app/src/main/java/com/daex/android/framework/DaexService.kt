@@ -3,21 +3,34 @@ package com.daex.android.framework
 import android.content.Context
 import android.util.Log
 import com.daex.android.data.DaexMemory
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.withContext
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
+import com.daex.android.framework.tools.PhoneToolRunner
+import com.daex.android.framework.tools.PhoneToolbox
+import com.daex.android.framework.tools.RuntimePermissions
+import com.daex.android.framework.tools.ToolResult
+import com.daex.android.framework.turn.ReplyStream
+import com.daex.android.framework.turn.TurnBudget
+import com.daex.android.framework.turn.TurnLoop
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Channel
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Channel
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
+import com.google.ai.edge.litertlm.ToolCall
 import com.google.ai.edge.litertlm.tool
-import com.google.ai.edge.litertlm.Message as LiteRtMessage
+import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import com.google.ai.edge.litertlm.Contents as LiteRtContents
-import com.google.ai.edge.litertlm.Role as LiteRtRole
+import com.google.ai.edge.litertlm.Message as LiteRtMessage
 
 enum class BackendType {
     CPU,
@@ -41,6 +54,7 @@ data class Message(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+@Suppress("LongParameterList")
 interface DaexService {
     suspend fun initContext(modelPath: String, backendType: BackendType, isSpeculativeDecodingEnabled: Boolean = true): BackendType
     suspend fun releaseContext()
@@ -59,6 +73,8 @@ interface DaexService {
         maxTokens: Int = 1024,
         isLiveVoiceActive: Boolean = false,
         conversationId: String? = null,
+        /** Searches the documents attached to the chat, for a model to call when it needs them. */
+        searchDocuments: (suspend (String) -> List<String>)? = null,
         onToken: (String) -> Unit
     ): GenerationResult
     suspend fun generateSilent(prompt: String, maxTokens: Int = 512): String
@@ -67,7 +83,7 @@ interface DaexService {
     /** Stops the generation in progress, if the engine can. */
     fun cancelGeneration() {}
 
-    /** The token budget the engine was sized to, when it knows better than the model entry. */
+    /** The tokens a request may take, with room left for the reply; null if nothing is loaded. */
     val contextBudget: Int? get() = null
 }
 
@@ -76,33 +92,50 @@ data class GenerationResult(
     val tokensPerSecond: Double
 )
 
-class DaexServiceImpl(private val context: Context, private val daexMemory: DaexMemory? = null) : DaexService {
+@Suppress("TooManyFunctions")
+class DaexServiceImpl(
+    private val context: Context,
+    daexMemory: DaexMemory? = null,
+    permissions: RuntimePermissions = RuntimePermissions(context)
+) : DaexService {
+    private val toolbox = PhoneToolbox(context, daexMemory, permissions)
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var isLoaded = false
 
     /**
-     * Everything about [conversation] that's baked into it at creation time via
-     * ConversationConfig (system instruction, sampler config, channels, tools) and can't be
-     * changed on a live Conversation - if any of it differs from the next call's request, the
-     * conversation must be recreated rather than reused.
+     * Everything about [conversation] that's baked into it when it is made (instructions, sampler,
+     * channels, tools) and can't be changed on a live one: if any of it differs from the next
+     * turn's, the conversation is made anew.
      */
     private data class ConversationSignature(
         val conversationId: String,
-        val isLiveVoiceActive: Boolean,
-        val isReasoningEnabled: Boolean,
-        val isToolCallingEnabled: Boolean,
-        val disabledToolIds: Set<String>,
+        val thinking: Boolean,
+        val tools: List<String>,
         val temperature: Float,
         val topK: Int,
         val topP: Float
     )
 
     private var conversationSignature: ConversationSignature? = null
+    private var conversationMadeAt = 0L
+
+    override val contextBudget: Int? get() = BUDGET.tokens.takeIf { isLoaded }
 
     companion object {
         private const val TAG = "DaexService"
 
+        /** The engine's window: instructions, tools, history and reply together. */
+        const val CONTEXT_TOKENS = 4096
+        private val BUDGET = TurnBudget.forContext(CONTEXT_TOKENS)
+
+        /** Calls to the model in one turn. Phone tasks take one or two. */
+        private const val MAX_STEPS = 5
+        private const val MAX_TRIES = 4
+
+        /** A live-voice conversation is made anew after this long, since it holds the time. */
+        private const val REUSE_MS = 5 * 60 * 1000L
+        private const val WAV_HEADER_BYTES = 44L
     }
 
     override suspend fun initContext(modelPath: String, backendType: BackendType, isSpeculativeDecodingEnabled: Boolean): BackendType {
@@ -150,7 +183,7 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
                     backend = backend,
                     visionBackend = backend,
                     audioBackend = Backend.CPU(), // Audio preprocessor constraint requires CPU
-                    maxNumTokens = 4096, // Safe default KV cache size that accommodates system prompt, RAG context, history and response
+                    maxNumTokens = CONTEXT_TOKENS,
                     cacheDir = context.cacheDir.absolutePath
                 )
 
@@ -226,9 +259,28 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
         }
     }
 
-    /** Thrown when a reused conversation fails before any token arrived - see [generateResponse]. */
-    private class ReuseFailedException(cause: Throwable) : Exception(cause)
+    /** One question and everything needed to answer it, for however many tries it takes. */
+    @Suppress("LongParameterList")
+    private class Turn(
+        val question: Message,
+        val history: List<Message>,
+        val system: (hasTools: Boolean) -> String,
+        val temperature: Float,
+        val topK: Int,
+        val topP: Float,
+        val isLiveVoiceActive: Boolean,
+        val conversationId: String?,
+        val tools: PhoneToolRunner?
+    )
 
+    /**
+     * Answers one question, running the tools the model asks for.
+     *
+     * With both thinking and tools on, a first pass without thinking sees whether the model wants
+     * a tool, and only if it starts to answer instead does it think. Measured on Gemma 4 E2B:
+     * thinking made it pick tools worse (21 of 24 against 24 of 24) and take 7.5 s instead of 0.6,
+     * while the first pass costs about 0.2 s.
+     */
     override suspend fun generateResponse(
         messages: List<Message>,
         systemContext: String,
@@ -244,293 +296,278 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
         maxTokens: Int,
         isLiveVoiceActive: Boolean,
         conversationId: String?,
+        searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult {
-        return try {
-            generateResponseAttempt(
-                messages, systemContext, isReasoningEnabled, temperature, topK, topP,
-                customSystemPrompt, isToolCallingEnabled, disabledToolIds, onRequestPermission, onStatusUpdate,
-                maxTokens, isLiveVoiceActive, conversationId, allowReuse = true, onToken
+        checkNotNull(engine) { "Model not loaded." }
+        val turn = Turn(
+            question = messages.last(),
+            history = messages.dropLast(1),
+            system = { hasTools ->
+                assistantInstructions(
+                    where = "assistant on this phone",
+                    isLiveVoiceActive = isLiveVoiceActive,
+                    hasTools = hasTools,
+                    customSystemPrompt = customSystemPrompt,
+                    systemContext = systemContext,
+                    maxTokens = maxTokens,
+                    hasHistory = messages.size > 1
+                )
+            },
+            temperature = temperature,
+            topK = topK,
+            topP = topP,
+            isLiveVoiceActive = isLiveVoiceActive,
+            conversationId = conversationId,
+            tools = toolbox.forTurn(
+                isToolCallingEnabled,
+                disabledToolIds,
+                onRequestPermission,
+                onStatusUpdate,
+                searchDocuments,
+                // A voice message has no text to go by.
+                question = messages.last().takeIf { it.audioPath == null }?.content
             )
-        } catch (e: ReuseFailedException) {
-            // The reused conversation didn't work (e.g. left unusable by a prior cancelProcess()
-            // call - not something confirmable from the library's compiled API alone). No tokens
-            // reached the caller yet, so retrying from scratch is safe and invisible to the user.
-            Log.w(TAG, "Reused conversation failed before producing any tokens, retrying with a fresh one", e.cause)
-            generateResponseAttempt(
-                messages, systemContext, isReasoningEnabled, temperature, topK, topP,
-                customSystemPrompt, isToolCallingEnabled, disabledToolIds, onRequestPermission, onStatusUpdate,
-                maxTokens, isLiveVoiceActive, conversationId, allowReuse = false, onToken
+        )
+        val out = ReplyStream(maxTokens, onToken)
+        val actsFirst = turn.tools != null && isReasoningEnabled
+        val acted = actsFirst && answer(turn, out, thinking = false, onlyAct = true)
+        if (!acted) answer(turn, out, isReasoningEnabled, onlyAct = false)
+        return out.finish()
+    }
+
+    /**
+     * Runs the turn, starting over when a try fails before anything was shown or done. False if
+     * `onlyAct` and the model would rather answer than act.
+     */
+    @Suppress("CyclomaticComplexMethod") // one branch per way a try can fail
+    private suspend fun answer(turn: Turn, out: ReplyStream, thinking: Boolean, onlyAct: Boolean): Boolean {
+        var history = turn.history
+        var useTools = true
+        // New dice every turn and after a bad call. (The NPU seems to ignore the seed; other backends may not.)
+        var seed = Random.nextInt(Int.MAX_VALUE)
+        var rerolled = false
+        for (attempt in 1..MAX_TRIES) {
+            val tools = turn.tools?.takeIf { useTools }
+            val reused = reusable(turn, tools, thinking)
+            try {
+                val active = reused ?: open(turn, history, tools, thinking, seed)
+                return converse(active, turn, tools, out, thinking, onlyAct)
+            } catch (e: Exception) {
+                val canStartOver = !out.hasStarted && turn.tools?.hasRun != true && attempt < MAX_TRIES
+                if (isCancellation(e) || !canStartOver) throw e
+                Log.w(TAG, "Try $attempt failed (reused=${reused != null}), starting over", e)
+                closeConversation()
+                when {
+                    // E.g. left unusable by an earlier cancelProcess(): a fresh one will do.
+                    reused != null -> Unit
+                    isTooLong(e) && history.isNotEmpty() -> history = history.drop(history.size / 2 + 1)
+                    // The model wrote a tool call LiteRT can't read: try other dice, then no tools.
+                    isUnreadableCall(e) && !rerolled -> {
+                        seed = Random.nextInt(Int.MAX_VALUE)
+                        rerolled = true
+                    }
+                    isUnreadableCall(e) && tools != null -> useTools = false
+                    else -> throw e
+                }
+            }
+        }
+        error("unreachable")
+    }
+
+    /** The loop: the model, the tools it asks for, the model again with what they said. */
+    @Suppress("ReturnCount", "LongParameterList", "CyclomaticComplexMethod")
+    private suspend fun converse(
+        active: Conversation,
+        turn: Turn,
+        tools: PhoneToolRunner?,
+        out: ReplyStream,
+        thinking: Boolean,
+        onlyAct: Boolean
+    ): Boolean {
+        var outgoing = userMessage(turn.question, turn.question.content)
+        var results = emptyList<ToolResult>()
+        for (step in 1..MAX_STEPS) {
+            val calls = try {
+                stream(active, outgoing, out, thinking, onlyAct = onlyAct && step == 1) ?: return false
+            } catch (e: Exception) {
+                if (step == 1 || !isUnreadableCall(e)) throw e
+                break
+            }
+            if (calls.isEmpty() || tools == null) return true
+            // Reaching for a tool there isn't (a calculator, say) is a question, not an action.
+            if (onlyAct && step == 1 && calls.none { tools.has(it.name) }) return false
+            results = calls.map { tools.run(it.name, Gson().toJsonTree(it.arguments).asJsonObject) }
+            if (results.all { it.reply != null }) {
+                // Acted: the tools say what they did, and the model isn't asked to.
+                out.say(results.mapNotNull { it.reply }.distinct().joinToString("\n"))
+                // The model never heard back, so this conversation can't go on from here.
+                conversationSignature = null
+                return true
+            }
+            outgoing = LiteRtMessage.tool(
+                LiteRtContents.of(
+                    calls.zip(results) { call, result ->
+                        Content.ToolResponse(call.name, TurnLoop.truncate(result.text, BUDGET.toolOutputChars))
+                    }
+                )
             )
+        }
+        // Out of steps, or a later call couldn't be read: what the tools found is still worth having.
+        conversationSignature = null
+        out.say(results.joinToString("\n") { it.reply ?: it.text })
+        return true
+    }
+
+    /**
+     * Sends one message and streams what comes back. Returns the tool calls in it, or null if
+     * `onlyAct` and it was the start of an answer, which is then thrown away.
+     */
+    @Suppress("CyclomaticComplexMethod")
+    private suspend fun stream(
+        active: Conversation,
+        message: LiteRtMessage,
+        out: ReplyStream,
+        thinking: Boolean,
+        onlyAct: Boolean
+    ): List<ToolCall>? = withContext(Dispatchers.IO) {
+        val calls = mutableListOf<ToolCall>()
+        // Whatever the runtime reports as a channel is thinking (the name is the model's own);
+        // anything that still slips through inline in the content is caught by the splitter.
+        val splitter = ThoughtChannelSplitter()
+        var stopped = false
+        fun stop() {
+            if (!stopped) active.cancelProcess()
+            stopped = true
+        }
+        fun show(parts: List<ThoughtChannelSplitter.Part>) {
+            for (part in parts) {
+                when {
+                    stopped -> return
+                    onlyAct -> if (!part.isThought && part.text.isNotBlank()) stop()
+                    part.isThought -> out.thinking(part.text)
+                    else -> {
+                        out.reply(part.text)
+                        if (out.isFull) stop()
+                    }
+                }
+            }
+        }
+        try {
+            active.sendMessageAsync(message, mapOf("enable_thinking" to thinking)).collect { reply ->
+                calls += reply.toolCalls
+                if (!onlyAct) reply.channels.values.forEach { out.thinking(it) }
+                show(splitter.feed(reply.contents.toString()))
+            }
+            show(splitter.finish())
+        } catch (e: Exception) {
+            // Stopping it ourselves ends the flow with an error too; a stop by the user doesn't count.
+            currentCoroutineContext().ensureActive()
+            if (!stopped) throw e
+        }
+        if (onlyAct && stopped) null else calls
+    }
+
+    /** The live-voice conversation from the last turn, if it can simply go on. */
+    private fun reusable(turn: Turn, tools: PhoneToolRunner?, thinking: Boolean): Conversation? {
+        // Only live voice: text chat's instructions change from turn to turn (documents, times).
+        val signature = signature(turn, tools, thinking)
+        return conversation?.takeIf {
+            turn.isLiveVoiceActive && signature != null && signature == conversationSignature && it.isAlive &&
+                System.currentTimeMillis() - conversationMadeAt < REUSE_MS &&
+                it.getTokenCount() + ContextWindow.tokens(turn.question) < BUDGET.tokens
         }
     }
 
-    private suspend fun generateResponseAttempt(
-        messages: List<Message>,
-        systemContext: String,
-        isReasoningEnabled: Boolean,
-        temperature: Float,
-        topK: Int,
-        topP: Float,
-        customSystemPrompt: String,
-        isToolCallingEnabled: Boolean,
-        disabledToolIds: Set<String>,
-        onRequestPermission: (suspend (String, String) -> Boolean)?,
-        onStatusUpdate: ((String?) -> Unit)?,
-        maxTokens: Int,
-        isLiveVoiceActive: Boolean,
-        conversationId: String?,
-        allowReuse: Boolean,
-        onToken: (String) -> Unit
-    ): GenerationResult {
-        Log.i(TAG, "generateResponse: isToolCallingEnabled=$isToolCallingEnabled, temperature=$temperature, topK=$topK, topP=$topP, customPromptLength=${customSystemPrompt.length}")
-        val activeEngine = engine ?: throw Exception("Model not loaded.")
+    private fun signature(turn: Turn, tools: PhoneToolRunner?, thinking: Boolean) = turn.conversationId?.let {
+        val names = tools?.tools.orEmpty().map { tool -> tool.name }
+        ConversationSignature(it, thinking, names, turn.temperature, turn.topK, turn.topP)
+    }
 
-        val activePrompt = messages.lastOrNull()?.content ?: ""
-
-        val requestedSignature = conversationId?.let {
-            ConversationSignature(
-                conversationId = it,
-                isLiveVoiceActive = isLiveVoiceActive,
-                isReasoningEnabled = isReasoningEnabled,
-                isToolCallingEnabled = isToolCallingEnabled,
-                disabledToolIds = disabledToolIds,
-                temperature = temperature,
-                topK = topK,
-                topP = topP
-            )
+    private fun open(
+        turn: Turn,
+        history: List<Message>,
+        tools: PhoneToolRunner?,
+        thinking: Boolean,
+        seed: Int
+    ): Conversation {
+        val system = turn.system(tools != null)
+        val schemas = tools?.tools.orEmpty().map { it.schema().toString() }
+        val room = BUDGET.tokens - ContextWindow.tokens(system) - schemas.sumOf { ContextWindow.tokens(it) } -
+            ContextWindow.tokens(turn.question)
+        val fitting = ContextWindow.newest(history, room)
+        if (fitting.size < history.size) {
+            Log.i(TAG, "Sending ${fitting.size} of ${history.size} earlier messages: the rest don't fit")
         }
-
-        // Only live-voice turns are eligible for reuse today - text chat carries more state
-        // (RAG context, per-message relative timestamps) that can legitimately change turn to
-        // turn and would need more invalidation logic than this covers.
-        val usedReuse = allowReuse &&
-            isLiveVoiceActive &&
-            requestedSignature != null &&
-            requestedSignature == conversationSignature &&
-            conversation?.isAlive == true
-
-        val activeConversation: Conversation = if (usedReuse) {
-            Log.d(TAG, "Reusing existing conversation (id=$conversationId) - skipping full history re-prefill")
-            conversation!!
-        } else {
-            val systemInstructionText = assistantInstructions(
-                where = "on-device assistant",
-                isLiveVoiceActive = isLiveVoiceActive,
-                isToolCallingEnabled = isToolCallingEnabled,
-                disabledToolIds = disabledToolIds,
-                customSystemPrompt = customSystemPrompt,
-                systemContext = systemContext,
-                maxTokens = maxTokens
-            )
-
-            // Separate user's latest prompt from the conversation history
-            val history = messages.dropLast(1)
-            val now = System.currentTimeMillis()
-            val initialLiteRtMessages = history.map { msg ->
-                val contentWithTime = if (isLiveVoiceActive) {
-                    msg.content
+        val now = System.currentTimeMillis()
+        val config = ConversationConfig(
+            systemInstruction = LiteRtContents.of(system),
+            initialMessages = fitting.map { message ->
+                val said = message.content
+                val text = if (turn.isLiveVoiceActive) said else "[${ago(now - message.timestamp)}] $said"
+                if (message.role == "model") {
+                    LiteRtMessage.model(LiteRtContents.of(text))
                 } else {
-                    val diffSec = (now - msg.timestamp) / 1000
-                    val relativeTime = when {
-                        diffSec < 0 -> "just now"
-                        diffSec < 60 -> "just now"
-                        diffSec < 3600 -> "${diffSec / 60}m ago"
-                        diffSec < 86400 -> "${diffSec / 3600}h ago"
-                        else -> "${diffSec / 86400}d ago"
-                    }
-                    "[$relativeTime] ${msg.content}"
+                    userMessage(message, text)
                 }
-
-                when (msg.role) {
-                    "user" -> {
-                        if (msg.audioPath != null) {
-                            val file = java.io.File(msg.audioPath)
-                            if (file.exists() && file.length() > 44) {
-                                val audioContent = com.google.ai.edge.litertlm.Content.AudioFile(msg.audioPath)
-                                val contents = if (msg.content.isNotBlank()) {
-                                    val textContent = com.google.ai.edge.litertlm.Content.Text(msg.content)
-                                    LiteRtContents.of(audioContent, textContent)
-                                } else {
-                                    LiteRtContents.of(audioContent)
-                                }
-                                LiteRtMessage.user(contents)
-                            } else {
-                                val fallbackText = if (msg.content.isNotBlank()) msg.content else "[Voice Audio Unavailable]"
-                                LiteRtMessage.user(fallbackText)
-                            }
-                        } else {
-                            LiteRtMessage.user(contentWithTime)
-                        }
-                    }
-                    "model" -> LiteRtMessage.model(LiteRtContents.of(contentWithTime))
-                    else -> LiteRtMessage.user(contentWithTime)
-                }
-            }
-
+            },
             // null = the model's own channel delimiters from its metadata (Gemma 4 uses
             // "<|channel>thought ... <channel|>"); a custom list here replaces them, which is how the
             // thought text used to leak into the reply. Empty disables channels altogether.
-            val channels: List<Channel>? = if (isReasoningEnabled) null else emptyList()
+            channels = if (thinking) null else emptyList(),
+            thinkingConfig = ThinkingConfig(enableThinking = thinking),
+            samplerConfig = SamplerConfig(turn.topK, turn.topP.toDouble(), turn.temperature.toDouble(), seed),
+            // DAEX runs the tools: it can recover from a bad call, and end the turn at an action.
+            automaticToolCalling = false,
+            tools = schemas.map { tool(Declared(it)) }
+        )
+        closeConversation()
+        val created = checkNotNull(engine) { "Model not loaded." }.createConversation(config)
+        conversation = created
+        conversationSignature = signature(turn, tools, thinking)
+        conversationMadeAt = now
+        return created
+    }
 
-            val samplerConfig = SamplerConfig(
-                topK = topK,
-                topP = topP.toDouble(),
-                temperature = temperature.toDouble(),
-                seed = 0
-            )
+    /** A tool LiteRT only tells the model about. */
+    private class Declared(private val schema: String) : OpenApiTool {
+        override fun getToolDescriptionJsonString() = schema
+        override fun execute(paramsJsonString: String) = error("DAEX runs its tools itself")
+    }
 
-            val tools = if (isToolCallingEnabled) {
-                deviceTools(context, daexMemory, disabledToolIds, onRequestPermission, onStatusUpdate)
+    @Suppress("ReturnCount")
+    private fun userMessage(message: Message, text: String): LiteRtMessage {
+        val path = message.audioPath ?: return LiteRtMessage.user(text)
+        val file = java.io.File(path)
+        if (!file.exists() || file.length() <= WAV_HEADER_BYTES) {
+            return LiteRtMessage.user(text.ifBlank { "[Voice Audio Unavailable]" })
+        }
+        val audio = Content.AudioFile(path)
+        return LiteRtMessage.user(
+            if (message.content.isBlank()) {
+                LiteRtContents.of(audio)
             } else {
-                emptyList()
+                LiteRtContents.of(audio, Content.Text(message.content))
             }
-
-            val conversationConfig = ConversationConfig(
-                systemInstruction = LiteRtContents.of(systemInstructionText),
-                initialMessages = initialLiteRtMessages,
-                channels = channels,
-                thinkingConfig = ThinkingConfig(enableThinking = isReasoningEnabled),
-                samplerConfig = samplerConfig,
-                automaticToolCalling = isToolCallingEnabled,
-                tools = tools
-            )
-
-            // Close the previous conversation to start fresh with new history
-            try {
-                conversation?.close()
-            } catch (e: Exception) {}
-
-            val created = activeEngine.createConversation(conversationConfig)
-            conversation = created
-            conversationSignature = requestedSignature
-            created
-        }
-
-        var decodeStartTime = 0L
-        var responseTokenCount = 0
-        var isLimitReached = false
-        val fullText = StringBuilder()
-        val allGeneratedText = StringBuilder()
-
-        var hasStartedThinking = false
-        var hasEndedThinking = false
-
-        val extraContext = mapOf("enable_thinking" to isReasoningEnabled)
-
-        try {
-            withContext(Dispatchers.IO) {
-                val lastMsg = messages.lastOrNull()
-                val flow = if (lastMsg != null && lastMsg.audioPath != null) {
-                    val audioContent = com.google.ai.edge.litertlm.Content.AudioFile(lastMsg.audioPath)
-                    val contents = if (lastMsg.content.isNotBlank()) {
-                        val textContent = com.google.ai.edge.litertlm.Content.Text(lastMsg.content)
-                        LiteRtContents.of(audioContent, textContent)
-                    } else {
-                        LiteRtContents.of(audioContent)
-                    }
-                    activeConversation.sendMessageAsync(contents, extraContext)
-                } else {
-                    activeConversation.sendMessageAsync(activePrompt, extraContext)
-                }
-
-                fun emitThinking(text: String) {
-                    if (text.isEmpty()) return
-                    if (decodeStartTime == 0L) decodeStartTime = System.currentTimeMillis()
-                    if (!hasStartedThinking) {
-                        onToken("<|think|>")
-                        hasStartedThinking = true
-                        allGeneratedText.append("<|think|>")
-                    }
-                    onToken(text)
-                    allGeneratedText.append(text)
-                }
-
-                fun emitReply(text: String) {
-                    if (text.isEmpty()) return
-                    if (decodeStartTime == 0L) decodeStartTime = System.currentTimeMillis()
-                    if (hasStartedThinking && !hasEndedThinking) {
-                        onToken("</think|>")
-                        hasEndedThinking = true
-                        allGeneratedText.append("</think|>")
-                    }
-                    responseTokenCount++
-                    fullText.append(text)
-                    allGeneratedText.append(text)
-                    onToken(text)
-                    if (responseTokenCount >= maxTokens && !isLimitReached) {
-                        isLimitReached = true
-                        cancelGeneration()
-                    }
-                }
-
-                fun route(parts: List<ThoughtChannelSplitter.Part>) {
-                    for (part in parts) if (part.isThought) emitThinking(part.text) else emitReply(part.text)
-                }
-
-                // Whatever the runtime reports as a channel is thinking (the name is the model's
-                // own); anything that still slips through inline in the content is caught by
-                // the splitter.
-                val splitter = ThoughtChannelSplitter()
-                flow.collect { reply ->
-                    reply.channels.values.forEach { emitThinking(it) }
-                    route(splitter.feed(reply.contents.toString()))
-                }
-                route(splitter.finish())
-            }
-        } catch (e: Throwable) {
-            val isCancellation = e is java.util.concurrent.CancellationException ||
-                                 e is kotlinx.coroutines.CancellationException ||
-                                 e.message?.contains("cancel", ignoreCase = true) == true
-            when {
-                isLimitReached -> {
-                    // Our own maxTokens auto-stop: package up what was generated as a normal
-                    // successful result rather than an error.
-                    Log.d(TAG, "Generation stopped: max token limit reached.")
-                }
-                isCancellation -> {
-                    // A genuine external cancel (user tapped stop, or a live-voice barge-in) -
-                    // this used to be swallowed the same as the maxTokens case above, which
-                    // made every user-initiated stop look like a normal completion: the
-                    // "[Generation stopped by user]" marker never appeared, and barge-in never
-                    // actually silenced the assistant. Propagate it so the caller's existing
-                    // cancellation handling actually runs.
-                    throw e
-                }
-                usedReuse && decodeStartTime == 0L -> {
-                    conversation = null
-                    conversationSignature = null
-                    throw ReuseFailedException(e)
-                }
-                else -> throw e
-            }
-        }
-
-        if (hasStartedThinking && !hasEndedThinking) {
-            onToken("</think|>")
-            allGeneratedText.append("</think|>")
-        }
-
-        val elapsedSeconds = if (decodeStartTime > 0L) {
-            (System.currentTimeMillis() - decodeStartTime) / 1000.0
-        } else {
-            0.0
-        }
-        val estimatedTokens = estimateTokenCount(allGeneratedText.toString())
-        val tps = if (elapsedSeconds > 0.0) estimatedTokens / elapsedSeconds else 0.0
-
-        return GenerationResult(
-            text = fullText.toString(),
-            tokensPerSecond = Math.round(tps * 10.0) / 10.0
         )
     }
 
-    private fun estimateTokenCount(text: String): Double {
-        val wordCount = text.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
-        val wordEstimator = wordCount * 1.3
-        val charEstimator = text.length / 4.0
-        return maxOf(wordEstimator, charEstimator)
+    private fun closeConversation() {
+        try {
+            conversation?.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "Error closing conversation", e)
+        }
+        conversation = null
+        conversationSignature = null
     }
+
+    private fun isCancellation(e: Throwable) =
+        e is java.util.concurrent.CancellationException || e.message?.contains("cancel", ignoreCase = true) == true
+
+    private fun isTooLong(e: Throwable) = e.message?.contains("too long", ignoreCase = true) == true
+
+    private fun isUnreadableCall(e: Throwable) = e.message?.contains("parse tool calls", ignoreCase = true) == true
 
     override fun isLoaded(): Boolean = isLoaded
     
@@ -546,10 +583,7 @@ class DaexServiceImpl(private val context: Context, private val daexMemory: Daex
         val activeEngine = engine ?: throw Exception("Model not loaded.")
         
         // Release the active conversation first to avoid "A session already exists" error
-        try {
-            conversation?.close()
-        } catch (e: Exception) {}
-        conversation = null
+        closeConversation()
 
         val convConfig = ConversationConfig(
             systemInstruction = LiteRtContents.of(""),

@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.daex.android.framework.ToolRegistry
+import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.ui.components.ConfirmDialog
 import com.daex.android.ui.components.DaexSlider
 import com.daex.android.ui.components.Group
@@ -184,9 +184,9 @@ internal fun ToolsPage(settingsViewModel: SettingsViewModel) {
             SectionLabel("which ones")
             Group {
                 ToolRegistry.ALL.forEach { tool ->
-                    val about = tool.description.replaceFirstChar { it.lowercase() }
-                    SwitchRow(tool.label.lowercase(), tool.id !in disabled, about) {
-                        settingsViewModel.setToolEnabled(tool.id, it)
+                    val about = tool.about.replaceFirstChar { it.lowercase() }
+                    SwitchRow(tool.label.lowercase(), tool.name !in disabled, about) {
+                        settingsViewModel.setToolEnabled(tool.name, it)
                     }
                 }
             }

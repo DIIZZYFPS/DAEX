@@ -1,62 +1,95 @@
 package com.daex.android.framework
 
+import com.daex.android.ui.components.COMPACTION_PREFIX
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private const val VERY_SHORT_REPLY = 256
+private const val SHORT_REPLY = 512
+
 /**
- * The assistant's system instructions, shared by every engine: the on-device LiteRT models and
- * the desktop model run through the phone's own turn loop. `where` finishes "You are DAEX's ...".
+ * The assistant's system instructions, shared by every engine. `where` finishes "You are Icarus,
+ * the ...". `systemContext` is made of the blocks below; it is added as it is.
+ *
+ * Kept short for the window's sake, not for speed: a phone's NPU reads this in about 20 ms.
  */
 @Suppress("LongParameterList")
 fun assistantInstructions(
     where: String,
     isLiveVoiceActive: Boolean,
-    isToolCallingEnabled: Boolean,
-    disabledToolIds: Set<String>,
+    hasTools: Boolean,
     customSystemPrompt: String,
     systemContext: String,
-    maxTokens: Int
-): String = buildString {
-    // Base persona is always present - a custom system prompt used to fully replace
-    // it, silently dropping disclaimer-avoidance and timestamp-handling. It's now an
-    // always-on layer with custom instructions appended additively below, kept to
-    // short, non-redundant sentences since this is rebuilt every text-chat turn and
-    // shares a single 4096-token budget with RAG context, history, and the response.
-    append("Your name is Icarus. You are DAEX's $where. Respond with precision and directness; avoid all meta-commentary unless asked.\n")
-    if (!isLiveVoiceActive) {
-        append("Chat history turns are prefixed with relative timestamps like '[5m ago]'. Do not add timestamp prefixes to your own response.\n\n")
-    } else {
-        append("\n")
+    maxTokens: Int,
+    hasHistory: Boolean = true,
+    now: Date = Date()
+): String = buildList {
+    // The weekday and the date the way tools take them: "tomorrow at 3" has to become one.
+    val time = SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", Locale.US).format(now)
+    add("You are Icarus, the $where. Be brief and direct; no commentary about yourself unless asked. It is $time.")
+    if (hasTools) {
+        add(
+            // Without the second sentence, half of all plain questions set off a tool (docs/mobile_harness.md).
+            "When the user asks for something a tool does, call a tool; never say it is done unless you called one. " +
+                "Questions, advice, ideas, recipes, writing and maths are yours to answer without tools."
+        )
     }
-
-    if (isToolCallingEnabled) {
-        val summary = ToolRegistry.capabilitySummary(disabledToolIds)
-        if (summary.isNotBlank()) {
-            append("You can use tools for: $summary.\n\n")
-        }
+    if (isLiveVoiceActive) {
+        add(
+            "This is a live voice conversation: answer in 1 to 3 friendly spoken sentences, under 60 words, " +
+                "with no lists or formatting."
+        )
+    } else if (hasHistory) {
+        add("Earlier messages start with how long ago they were, like '[5m ago]'. Don't start yours that way.")
     }
-
     if (customSystemPrompt.isNotBlank()) {
-        append("Additional instructions from the user (apply on top of the above; they do not override your core identity or the timestamp rule):\n")
-        append(customSystemPrompt)
-        append("\n\n")
+        add("The user's own instructions, on top of the above:\n${customSystemPrompt.trim()}")
     }
+    if (systemContext.isNotBlank()) add(systemContext.trim())
+    if (maxTokens <= VERY_SHORT_REPLY) {
+        add("The user wants very short replies: keep thinking and answer under 50 words.")
+    } else if (maxTokens <= SHORT_REPLY) {
+        add("The user wants short replies: keep thinking and answer brief.")
+    }
+}.joinToString("\n\n")
 
-    try {
-        val formatter = java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a", java.util.Locale.getDefault())
-        val currentDateTimeStr = formatter.format(java.util.Date())
-        append("Current Reference Time: $currentDateTimeStr\n\n")
-    } catch (e: Exception) {
-        android.util.Log.w("AssistantPrompt", "Failed to format current date time for system prompt", e)
-    }
-
-    if (systemContext.isNotBlank()) {
-        append("<global_memory>\n")
-        append(systemContext)
-        append("\n</global_memory>\n\n")
-        append("The above is your persistent memory. Use it to personalize your responses. Do NOT mention your memory or refer to it, and do NOT attempt to update it yourself.\n")
-    }
-
-    if (maxTokens <= 256) {
-        append("\nIMPORTANT CONSTRAINT: The user has requested an extremely brief response. Keep both your internal thinking/reasoning and final response very short, concise, and direct (under 50 words).\n")
-    } else if (maxTokens <= 512) {
-        append("\nIMPORTANT CONSTRAINT: The user has requested a concise response. Keep your reasoning and final response relatively brief.\n")
-    }
+/** What is remembered about the user; empty while the memory holds only its placeholders. */
+fun memoryBlock(memory: String): String {
+    val facts = memory.lines().map {
+        it.trim()
+    }.filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("- (No ") }
+    if (facts.isEmpty()) return ""
+    return "<about_the_user>\n${facts.joinToString("\n")}\n</about_the_user>\n" +
+        "Use this to fit your answers to the user, without mentioning that you remember it."
 }
+
+/** Excerpts found for the question, as many as fit in `maxChars`; the first are the best matches. */
+fun documentsBlock(excerpts: List<String>, maxChars: Int = DOCUMENT_CHARS): String {
+    var left = maxChars
+    val fitting = excerpts.takeWhile { excerpt ->
+        left -= excerpt.length
+        left >= 0
+    }.ifEmpty { excerpts.take(1).map { it.take(maxChars) } }
+    if (fitting.isEmpty()) return ""
+    return "<documents>\n${fitting.joinToString("\n---\n")}\n</documents>\n" +
+        "Excerpts from the user's documents. Answer from them if they are relevant."
+}
+
+/** Excerpts about this app, for questions about what it can do. */
+fun aboutBlock(excerpts: List<String>): String =
+    if (excerpts.isEmpty()) {
+        ""
+    } else {
+        "<about_daex>\n${excerpts.joinToString(
+            "\n---\n"
+        )}\n</about_daex>\nAnswer questions about yourself from this."
+    }
+
+/** The summary [ContextWindow] made of earlier turns that no longer fit. */
+fun earlierBlock(summary: String?): String {
+    val lines = summary?.removePrefix(COMPACTION_PREFIX)?.trim().orEmpty()
+    return if (lines.isEmpty()) "" else "<earlier_in_this_chat>\n$lines\n</earlier_in_this_chat>"
+}
+
+private const val DOCUMENT_CHARS = 3_500

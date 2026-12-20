@@ -14,10 +14,10 @@ import com.daex.android.framework.DaexService
 import com.daex.android.framework.DeviceService
 import com.daex.android.framework.DeviceSpecs
 import com.daex.android.framework.ModelDownloadService
-import com.daex.android.framework.ToolRegistry
 import com.daex.android.framework.remote.DeskModel
 import com.daex.android.framework.remote.DeskModelDiscovery
 import com.daex.android.framework.remote.RemoteDaexService
+import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.ui.theme.DesignTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -122,9 +122,7 @@ class SettingsViewModel(
     private val _isToolCallingEnabled = MutableStateFlow(false)
     val isToolCallingEnabled: StateFlow<Boolean> = _isToolCallingEnabled.asStateFlow()
 
-    private val _disabledToolIds = MutableStateFlow<Set<String>>(
-        ToolRegistry.ALL.filter { !it.defaultEnabled }.map { it.id }.toSet()
-    )
+    private val _disabledToolIds = MutableStateFlow(ToolRegistry.DEFAULT_DISABLED)
     val disabledToolIds: StateFlow<Set<String>> = _disabledToolIds.asStateFlow()
 
     private val _maxTokens = MutableStateFlow(1024)

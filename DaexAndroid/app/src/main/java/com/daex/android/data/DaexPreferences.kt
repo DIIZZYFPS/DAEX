@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
-import com.daex.android.framework.ToolRegistry
+import com.daex.android.framework.tools.ToolRegistry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -42,7 +42,10 @@ class DaexPreferences(private val context: Context) {
         val INFERENCE_TOP_P = floatPreferencesKey("inference_top_p")
         val CUSTOM_SYSTEM_PROMPT = stringPreferencesKey("custom_system_prompt")
         val IS_TOOL_CALLING_ENABLED = booleanPreferencesKey("is_tool_calling_enabled")
-        val DISABLED_TOOL_IDS = stringPreferencesKey("disabled_tool_ids")
+        val DISABLED_TOOLS = stringPreferencesKey("disabled_tools")
+
+        /** The same choice for the tools before [ToolRegistry]'s; only read, to carry it over. */
+        private val OLD_DISABLED_TOOL_IDS = stringPreferencesKey("disabled_tool_ids")
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val IS_HAPTIC_ENABLED = booleanPreferencesKey("is_haptic_enabled")
         val IS_AURA_ENABLED = booleanPreferencesKey("is_aura_enabled")
@@ -61,7 +64,7 @@ class DaexPreferences(private val context: Context) {
         // ABOUT_DAEX_CONTENT_VERSION whenever the file's content changes, so devices that
         // already ingested an older version re-ingest instead of silently keeping stale content.
         const val ABOUT_DAEX_FILENAME = "about_daex.md"
-        const val ABOUT_DAEX_CONTENT_VERSION = 2
+        const val ABOUT_DAEX_CONTENT_VERSION = 3
         val COLD_START_QUESTIONS = listOf(
             "What can you help me with?",
             "Can you search documents I upload?",
@@ -127,17 +130,17 @@ class DaexPreferences(private val context: Context) {
     // Absent key (never configured) falls back to each tool's own default; a present key -
     // even an empty string, meaning "user enabled everything" - always wins over the defaults.
     val disabledToolIdsFlow: Flow<Set<String>> = context.dataStore.data.map { preferences ->
-        val saved = preferences[DISABLED_TOOL_IDS]
-        if (saved == null) {
-            ToolRegistry.ALL.filter { !it.defaultEnabled }.map { it.id }.toSet()
-        } else {
-            saved.split(",").filter { it.isNotBlank() }.toSet()
-        }
+        val old = preferences[OLD_DISABLED_TOOL_IDS]
+        preferences[DISABLED_TOOLS]?.toIds()
+            ?: old?.let { ToolRegistry.migrateDisabled(it.toIds()) }
+            ?: ToolRegistry.DEFAULT_DISABLED
     }
+
+    private fun String.toIds(): Set<String> = split(",").filter { it.isNotBlank() }.toSet()
 
     suspend fun setDisabledToolIds(ids: Set<String>) {
         context.dataStore.edit { preferences ->
-            preferences[DISABLED_TOOL_IDS] = ids.joinToString(",")
+            preferences[DISABLED_TOOLS] = ids.joinToString(",")
         }
     }
 

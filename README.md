@@ -23,7 +23,7 @@ The project is structured as a native Kotlin Android application with a premium 
 * **Cross-Conversation Memory & Search**: Hybrid BM25/vector search (ObjectBox + SQLite FTS5) over full conversation history, so past discussions are recalled and searchable, not just the active thread.
 * **Core Memory Curation**: Implements a localized fact logging engine that dynamically curates a local memory profile based on conversations.
 * **Voice Mode**: Fully offline speech pipeline (Sherpa-ONNX ASR, on-device VAD, Kokoro TTS) for hands-free, continuous voice conversations with the model.
-* **Sandbox Tool Calling & Modular Skills**: A native capability framework with individually toggleable tools (device time/battery/storage info, launching apps, sending email, running system intents, recalling past conversations) plus a skills system that loads domain-specific instructions on demand instead of bloating the system prompt. Higher-risk tools are off by default.
+* **Phone Tools**: Directions, nearby places, calls, texts, email, alarms, timers, calendar events, rides (Waymo or Uber), opening apps, music, weather, phone status and past conversations, each with its own switch. The assistant fills things in and you press the final button. How the harness fits a small model, with measurements: [docs/mobile_harness.md](docs/mobile_harness.md).
 * **Advanced Inference UI**: Features a reasoning process visualizer (thinking block collapsible logs), real-time token speed indicators (tok/s), dynamic hardware status monitors, and custom liquid glass overlay input bars.
 
 ---

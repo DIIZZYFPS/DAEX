@@ -55,7 +55,6 @@ class DaexCoreMemoryImpl(private val context: Context) : DaexCoreMemory {
             }
 
             val compactorPrompt = buildString {
-                append("<bos><|turn>system\n")
                 append("You are a memory curator. Your ONLY job is to maintain a clean markdown file of durable facts about the USER — the human on the other end of the conversation, never the AI assistant itself.\n")
                 append("You will receive the current memory file and a recent conversation segment.\n")
                 append("Output ONLY the updated markdown file — nothing else. No preamble, no explanation, no commentary.\n")
@@ -81,8 +80,7 @@ class DaexCoreMemoryImpl(private val context: Context) : DaexCoreMemory {
                 append("- DO NOT record temporary debug sessions, transient tasks, or ephemeral conversation history.\n")
                 append("- DO NOT record what DAEX/Icarus can do or how its features work (RAG, memory, tools, voice, etc.) — that describes the app, not the user.\n")
                 append("- DO NOT record the subject/topic of a question the user asked — only standalone facts the user stated about themselves.\n")
-                append("<turn|>\n")
-                append("<|turn>user\n")
+                append("\n")
                 append("CURRENT MEMORY FILE:\n")
                 append("```\n")
                 append(currentMemory)
@@ -92,8 +90,6 @@ class DaexCoreMemoryImpl(private val context: Context) : DaexCoreMemory {
                 append(conversationBlock)
                 append("\n```\n")
                 append("Reminder: if this conversation was about DAEX/Icarus itself rather than the user's own life, output the current memory file unchanged. Do not log the topic of a question as a fact.\n")
-                append("<turn|>\n")
-                append("<|turn>model\n")
             }
 
             val result = daexService.generateSilent(compactorPrompt, maxTokens = 512)

@@ -6,17 +6,21 @@ import com.daex.android.data.Conversation
 import com.daex.android.data.DaexMemory
 import com.daex.android.data.DaexPreferences
 import com.daex.android.data.DaexRag
-import com.daex.android.data.DaexSkillManager
 import com.daex.android.data.DownloadPhase
 import com.daex.android.data.GenerativeDownloadStatus
 import com.daex.android.data.ModelDownloadState
 import com.daex.android.data.ModelManager
 import com.daex.android.domain.ModelBank
 import com.daex.android.domain.PermissionRequest
+import com.daex.android.framework.ContextWindow
 import com.daex.android.framework.DaexCoreMemory
 import com.daex.android.framework.DaexService
 import com.daex.android.framework.Message
 import com.daex.android.framework.ModelDownloadService
+import com.daex.android.framework.aboutBlock
+import com.daex.android.framework.documentsBlock
+import com.daex.android.framework.earlierBlock
+import com.daex.android.framework.memoryBlock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -32,6 +36,19 @@ import kotlinx.coroutines.launch
 // ~30fps: fast enough that throttled streaming text looks continuous, far less often than per-token.
 private const val STREAM_UI_THROTTLE_MS = 33L
 
+// What a turn's fixed parts take (docs/mobile_harness.md): instructions with all the tools, and alone.
+private const val TOOLS_TOKENS = 1_200
+private const val PROMPT_TOKENS = 200
+
+/** Always left for the conversation, whatever else a turn carries; the engine trims the rest. */
+private const val MIN_HISTORY_TOKENS = 500
+
+/** For an engine that doesn't say: what fits in a 4,096-token window beside the reply. */
+private const val DEFAULT_BUDGET = 2_816
+
+/** How much of a conversation the background prompts (memory, suggestions) read. */
+private const val CURATION_TOKENS = 1_500
+
 /**
  * Owns messages, conversations, generation, RAG/document context, and memory curation. Depends
  * on [SettingsViewModel] for inference parameters + model lifecycle and on [TtsViewModel] for
@@ -41,6 +58,7 @@ private const val STREAM_UI_THROTTLE_MS = 33L
  * [setVoiceState] and [abortLiveVoiceSession] are hooks AudioSessionViewModel wires post-
  * construction so this class can participate in the live-voice loop without a reference back to it.
  */
+@Suppress("LongParameterList")
 class ChatViewModel(
     private val daexService: DaexService,
     private val modelManager: ModelManager? = null,
@@ -48,7 +66,6 @@ class ChatViewModel(
     private val daexCoreMemory: DaexCoreMemory? = null,
     private val preferences: DaexPreferences? = null,
     private val daexRag: DaexRag? = null,
-    private val daexSkillManager: DaexSkillManager? = null,
     private val context: android.content.Context? = null,
     private val settingsViewModel: SettingsViewModel,
     private val ttsViewModel: TtsViewModel
@@ -450,98 +467,11 @@ class ChatViewModel(
 
             generationJob = viewModelScope.launch {
                 try {
-                    // Filter out the placeholder model message and system logs from history sent to model
-                    val fullHistory = (daexMemory?.getRecentHistory(convId) ?: emptyList())
-                        .filter { it.id != modelMsgId && it.role != "system" }
-
-                    // TOKEN-BASED COMPACTION & PRESSURE TRACKING
-                    var activeHistory = fullHistory.filter { !it.isCompacted }
-                    val maxContextLimit = settingsViewModel.currentModel.value?.maxContextTokens ?: 8192
-
-                    var currentTokens = activeHistory.sumOf { estimateMessageTokens(it) }
-
-                    if (currentTokens > maxContextLimit / 2) {
-                        android.util.Log.i("ChatViewModel", "Context pressure warning: $currentTokens tokens. Triggering compaction check...")
-                        // 1. Cheap local pruning pass
-                        val pruned = pruneToolOutputs(activeHistory)
-                        val prunedTokens = pruned.sumOf { estimateMessageTokens(it) }
-
-                        if (prunedTokens <= maxContextLimit / 2) {
-                            android.util.Log.i("ChatViewModel", "Local pruning reduced tokens to $prunedTokens. Saving pruned logs...")
-                            for (i in activeHistory.indices) {
-                                if (activeHistory[i].content != pruned[i].content) {
-                                    daexMemory?.saveMessage(convId, pruned[i])
-                                }
-                            }
-                            activeHistory = pruned
-                        } else {
-                            // 2. Perform deep on-device compaction
-                            _isReflecting.value = true
-                            try {
-                                performCompaction(convId, fullHistory, maxContextLimit)
-                                // Reload active history (ignoring compacted turns, including new summary)
-                                activeHistory = (daexMemory?.getRecentHistory(convId) ?: emptyList())
-                                    .filter { it.id != modelMsgId && !it.isCompacted }
-                            } catch (e: Exception) {
-                                android.util.Log.e("ChatViewModel", "Context compaction failed", e)
-                            } finally {
-                                _isReflecting.value = false
-                            }
-                        }
-                    }
-
-                    val inferenceHistory = activeHistory.toMutableList()
-
+                    val prepared = prepareTurn(convId, modelMsgId, prompt)
                     val streamingUpdater = StreamingUpdater(modelMsgId)
-                    val coreMemoryContent = daexCoreMemory?.getMemoryContent() ?: ""
-
-                    // --- FILE RAG CONTEXT INJECTION ---
-                    var systemContext = coreMemoryContent
-                    if (daexRag != null && daexRag.hasDocuments() && _attachedFiles.value.isNotEmpty()) {
-                        try {
-                            val relevantChunks = daexRag.queryDocuments(
-                                query = prompt,
-                                activeFileNames = _attachedFiles.value
-                            )
-                            if (relevantChunks.isNotEmpty()) {
-                                val contextBlock = relevantChunks.joinToString("\n---\n")
-                                systemContext += "\n\n<uploaded_documents>\n$contextBlock\n</uploaded_documents>\n"
-                                systemContext += "Use the above document excerpts to help answer the user's query. If the excerpts are not relevant, ignore them.\n"
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.e("ChatViewModel", "RAG query failed, continuing without context", e)
-                        }
-                    }
-
-                    // --- COLD-START ABOUT-DAEX GROUNDING ---
-                    // First-ever turn, matching one of the bundled cold-start starter questions
-                    // (see seedColdStartPromptsIfNeeded): pull RAG context from the bundled
-                    // about-DAEX system document explicitly, since it's hidden from the
-                    // user-facing document list and so never appears in _attachedFiles / the
-                    // gate above.
-                    if (daexRag != null && fullHistory.size <= 1 && prompt.trim() in DaexPreferences.COLD_START_QUESTIONS) {
-                        try {
-                            val aboutChunks = daexRag.queryDocuments(
-                                query = prompt,
-                                activeFileNames = listOf(DaexPreferences.ABOUT_DAEX_FILENAME)
-                            )
-                            if (aboutChunks.isNotEmpty()) {
-                                val contextBlock = aboutChunks.joinToString("\n---\n")
-                                systemContext += "\n\n<about_daex>\n$contextBlock\n</about_daex>\n"
-                                systemContext += "Use the above excerpts to answer the user's question about your own capabilities accurately.\n"
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.e("ChatViewModel", "About-DAEX RAG query failed, continuing without it", e)
-                        }
-                    }
-
-                    // --- MODULAR SKILLS INFO INJECTION ---
-                    if (daexSkillManager != null) {
-                        systemContext += "\n\nYou have domain-specific \"skills\" (additional instructions/parameters) available. If you need a special skill or want to see what is available, call the listSkills() tool. If you find a matching skill, call the loadSkill(skillName) tool to retrieve its instructions.\n"
-                    }
                     val result = daexService.generateResponse(
-                        messages = inferenceHistory,
-                        systemContext = systemContext,
+                        messages = prepared.messages,
+                        systemContext = prepared.systemContext,
                         isReasoningEnabled = settingsViewModel.isReasoningEnabled.value,
                         temperature = settingsViewModel.inferenceTemperature.value,
                         topK = settingsViewModel.inferenceTopK.value,
@@ -626,7 +556,10 @@ class ChatViewModel(
                             daexMemory?.saveMessage(convId, logMsg)
 
                             try {
-                                val recentMsgs = daexMemory?.getRecentHistory(convId, limit = 20) ?: emptyList()
+                                val recentMsgs = ContextWindow.newest(
+                                    daexMemory?.getRecentHistory(convId, limit = 20).orEmpty().filter(::isSaid),
+                                    CURATION_TOKENS
+                                )
                                 val curationResult = daexCoreMemory.compactMemory(recentMsgs, daexService)
                                 logMsg = logMsg.copy(content = if (curationResult.learnedBullets.isNotEmpty()) {
                                     "[SYSTEM_LOG]: learned: " + curationResult.learnedBullets.joinToString("; ")
@@ -729,44 +662,13 @@ class ChatViewModel(
             generationJob = viewModelScope.launch {
                 var lastSpokenIndex = 0
                 try {
-                    val fullHistory = (daexMemory?.getRecentHistory(convId) ?: emptyList())
-                        .filter { it.id != modelMsgId && it.role != "system" }
-
-                    var activeHistory = fullHistory.filter { !it.isCompacted }
-                    val maxContextLimit = settingsViewModel.currentModel.value?.maxContextTokens ?: 8192
-
-                    val inferenceHistory = activeHistory.toMutableList()
+                    val prepared = prepareTurn(convId, modelMsgId, question = null)
                     val streamingUpdater = StreamingUpdater(modelMsgId)
-                    val coreMemoryContent = daexCoreMemory?.getMemoryContent() ?: ""
-
-                    var systemContext = coreMemoryContent
-                    if (daexRag != null && daexRag.hasDocuments() && _attachedFiles.value.isNotEmpty()) {
-                        try {
-                            val relevantChunks = daexRag.queryDocuments(
-                                query = "Audio Input",
-                                activeFileNames = _attachedFiles.value
-                            )
-                            if (relevantChunks.isNotEmpty()) {
-                                val contextBlock = relevantChunks.joinToString("\n---\n")
-                                systemContext += "\n\n<uploaded_documents>\n$contextBlock\n</uploaded_documents>\n"
-                                systemContext += "Use the above document excerpts to help answer the user's query. If the excerpts are not relevant, ignore them.\n"
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.e("ChatViewModel", "RAG query failed", e)
-                        }
-                    }
-
-                    if (daexSkillManager != null) {
-                        systemContext += "\n\nYou have domain-specific \"skills\" (additional instructions/parameters) available. If you need a special skill or want to see what is available, call the listSkills() tool. If you find a matching skill, call the loadSkill(skillName) tool to retrieve its instructions.\n"
-                    }
-
-                    if (isLiveVoiceActive()) {
-                        systemContext += "\n\nIMPORTANT: You are in a live voice session. Keep your response conversational, friendly, and direct. Keep your response to around 1 to 3 sentences (under 60 words). Do not use lists, bullet points, or structured formatting."
-                    }
+                    val rag = daexRag?.takeIf { _attachedFiles.value.isNotEmpty() && it.hasDocuments() }
 
                     val result = daexService.generateResponse(
-                        messages = inferenceHistory,
-                        systemContext = systemContext,
+                        messages = prepared.messages,
+                        systemContext = prepared.systemContext,
                         isReasoningEnabled = if (isLiveVoiceActive()) false else settingsViewModel.isReasoningEnabled.value,
                         temperature = settingsViewModel.inferenceTemperature.value,
                         topK = settingsViewModel.inferenceTopK.value,
@@ -787,7 +689,8 @@ class ChatViewModel(
                         },
                         maxTokens = settingsViewModel.maxTokens.value,
                         isLiveVoiceActive = isLiveVoiceActive(),
-                        conversationId = convId
+                        conversationId = convId,
+                        searchDocuments = rag?.let(::documentSearch)
                     ) { token ->
                         if (!isActive) return@generateResponse
                         val didUpdate = streamingUpdater.onToken(token)
@@ -1108,118 +1011,77 @@ class ChatViewModel(
         }
     }
 
-    fun estimateTokens(content: String): Int {
-        return content.length / 4
-    }
+    /** What the engine is given for one turn. */
+    private class TurnContext(val messages: List<Message>, val systemContext: String)
 
-    fun estimateMessageTokens(msg: Message): Int {
-        return (msg.content.length + (msg.thoughtContent?.length ?: 0)) / 4
-    }
-
-    fun pruneToolOutputs(messages: List<Message>): List<Message> {
-        return messages.map { msg ->
-            if (msg.role == "model" && msg.content.length > 800) {
-                val lines = msg.content.lines()
-                if (lines.size > 20) {
-                    val summaryText = "[Verbose tool output pruned: ${lines.size} lines, first line: ${lines.firstOrNull()}]"
-                    msg.copy(content = summaryText)
-                } else {
-                    msg
-                }
-            } else {
-                msg
+    /**
+     * Gathers a turn: the conversation so far, shortened if it no longer fits the engine's window,
+     * and the memory, documents and summary that go with it. `question` is the text to look
+     * documents up with; a voice message has none, so the model searches them itself.
+     */
+    private suspend fun prepareTurn(convId: String, modelMsgId: String, question: String?): TurnContext {
+        val blocks = mutableListOf(memoryBlock(daexCoreMemory?.getMemoryContent().orEmpty()))
+        val stored = daexMemory?.getRecentHistory(convId).orEmpty()
+            .filter { it.id != modelMsgId && it.role != "system" && !it.isCompacted }
+        if (question != null) {
+            blocks += documentsBlock(excerpts(question, _attachedFiles.value))
+            // The about document is hidden from the user's list, so the starter questions about
+            // DAEX itself have to ask for it.
+            if (stored.size <= 1 && question.trim() in DaexPreferences.COLD_START_QUESTIONS) {
+                blocks += aboutBlock(excerpts(question, listOf(DaexPreferences.ABOUT_DAEX_FILENAME)))
             }
         }
+        val window = daexService.contextBudget?.takeIf { it > 0 } ?: DEFAULT_BUDGET
+        val fixed = blocks.sumOf { ContextWindow.tokens(it) } +
+            if (settingsViewModel.isToolCallingEnabled.value) TOOLS_TOKENS else PROMPT_TOKENS
+        val (messages, summary) = fitHistory(convId, stored, (window - fixed).coerceAtLeast(MIN_HISTORY_TOKENS))
+        blocks += earlierBlock(summary)
+        return TurnContext(messages, blocks.filter { it.isNotEmpty() }.joinToString("\n\n"))
     }
 
-    suspend fun performCompaction(convId: String, messages: List<Message>, maxContextLimit: Int) {
-        val uncompactedMessages = messages.filter { !it.isCompacted }
-        if (uncompactedMessages.size < 15) return
+    private fun documentSearch(rag: DaexRag): suspend (String) -> List<String> = { query ->
+        rag.queryDocuments(query = query, activeFileNames = _attachedFiles.value)
+    }
 
-        val headMessages = uncompactedMessages.take(2)
-        val tailMessages = uncompactedMessages.takeLast(10)
-        val middleMessages = uncompactedMessages.subList(2, uncompactedMessages.size - 10)
-        if (middleMessages.isEmpty()) return
-
-        val logMsgId = "log_" + System.currentTimeMillis()
-        var logMsg = Message(
-            id = logMsgId,
-            role = "system",
-            content = "[SYSTEM_LOG]: summarising earlier turns..."
-        )
-        _messages.value = _messages.value + logMsg
-        daexMemory?.saveMessage(convId, logMsg)
-
-        android.util.Log.d("ChatCompaction", "Compacting ${middleMessages.size} middle messages...")
-
-        val middleTokens = middleMessages.sumOf { estimateMessageTokens(it) }
-        val targetTokens = (middleTokens * 0.20).toInt().coerceIn(100, 512)
-        android.util.Log.d("ChatCompaction", "Middle region contains $middleTokens tokens. Summary budget: $targetTokens tokens.")
-
-        val middleText = middleMessages.joinToString("\n") { "${it.role}: ${it.content}" }
-        val compactorPrompt = """
-            You are an assistant summarizing a conversational history.
-            Provide a concise summary of the following conversation history. Describe the user's requirements, the actions taken, and the results obtained so far.
-            You must format the summary strictly using the following key-value template, starting exactly with '[CONTEXT COMPACTION]:':
-
-            [CONTEXT COMPACTION]:
-            - ACTIVE GOAL: <short objective>
-            - STATE: <key progress / current status>
-            - NEXT: <next steps>
-
-            CONVERSATION HISTORY:
-            $middleText
-
-            SUMMARY:
-        """.trimIndent()
-
-        var summary = ""
-        var isSuccess = false
-        try {
-            summary = daexService.generateSilent(compactorPrompt, maxTokens = targetTokens).trim()
-            isSuccess = summary.isNotBlank() && summary.startsWith("[CONTEXT COMPACTION]:")
+    private suspend fun excerpts(question: String, files: List<String>): List<String> {
+        val rag = daexRag?.takeIf { files.isNotEmpty() && it.hasDocuments() } ?: return emptyList()
+        return try {
+            rag.queryDocuments(query = question, activeFileNames = files)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("ChatCompaction", "On-device compaction failed, using fallback", e)
+            android.util.Log.e("ChatViewModel", "Document search failed, continuing without it", e)
+            emptyList()
         }
-
-        if (!isSuccess) {
-            val topics = middleMessages.filter { it.role == "user" }.take(3).joinToString(", ") { it.content.take(30) + "..." }
-            summary = "[CONTEXT COMPACTION]:\n- ACTIVE GOAL: General conversation\n- STATE: A conversation segment of ${middleMessages.size} turns took place. Topics covered: $topics\n- NEXT: Continue conversation"
-        }
-
-        val newTokens = estimateTokens(summary)
-        val savedTokens = (middleTokens - newTokens).coerceAtLeast(0)
-        val logContent = if (isSuccess) {
-            "[SYSTEM_LOG]: summarised earlier turns, saved $savedTokens tokens"
-        } else {
-            "[SYSTEM_LOG]: summarised earlier turns roughly, saved $savedTokens tokens"
-        }
-        logMsg = logMsg.copy(content = logContent)
-        val updatedMsgs = _messages.value.toMutableList()
-        val logIdx = updatedMsgs.indexOfFirst { it.id == logMsgId }
-        if (logIdx != -1) {
-            updatedMsgs[logIdx] = logMsg
-            _messages.value = updatedMsgs
-        }
-        daexMemory?.saveMessage(convId, logMsg)
-
-        val summaryMsgId = "summary_" + System.currentTimeMillis()
-        val summaryMsg = Message(
-            id = summaryMsgId,
-            role = "model",
-            content = summary,
-            isPinned = false,
-            isCompacted = false
-        )
-        android.util.Log.d("ChatCompaction", "Generated summary: $summary")
-        daexMemory?.saveMessage(convId, summaryMsg)
-
-        for (msg in middleMessages) {
-            val updatedMsg = msg.copy(isCompacted = true)
-            daexMemory?.saveMessage(convId, updatedMsg)
-        }
-        android.util.Log.d("ChatCompaction", "Compaction complete. Persisted summary.")
     }
+
+    /**
+     * The messages to send and the summary of those before them. When the conversation passes
+     * `budget`, its older turns are marked compacted (they stay on screen and searchable) and a
+     * summary is stored in their place, dated just before the first turn that was kept.
+     */
+    suspend fun fitHistory(convId: String, stored: List<Message>, budget: Int): Pair<List<Message>, String?> {
+        val said = stored.filterNot(ContextWindow::isSummary)
+        val summaries = stored.filter(ContextWindow::isSummary)
+        val compaction = ContextWindow.compact(said, budget) ?: return said to summaries.lastOrNull()?.content
+        val replaced = summaries + compaction.dropped
+        val summary = ContextWindow.summarise(replaced)
+        val saved = ContextWindow.tokens(compaction.dropped) - ContextWindow.tokens(summary)
+        val keptFrom = compaction.kept.first().timestamp
+        val now = System.currentTimeMillis()
+        val note = "[SYSTEM_LOG]: summarised earlier turns, saved ${saved.coerceAtLeast(0)} tokens"
+        val log = Message("log_$now", "system", note)
+        _messages.value = _messages.value + log
+        daexMemory?.saveMessage(convId, log)
+        val summaryMessage = Message("summary_$now", "model", summary, timestamp = keptFrom - 1)
+        daexMemory?.saveMessage(convId, summaryMessage)
+        replaced.forEach { daexMemory?.saveMessage(convId, it.copy(isCompacted = true)) }
+        return compaction.kept to summary
+    }
+
+    /** Something the user or the assistant said, not a work line or a summary. */
+    private fun isSaid(message: Message) =
+        (message.role == "user" || message.role == "model") && !ContextWindow.isSummary(message)
 
     fun generateSuggestedPrompts() {
         if (daexMemory == null || preferences == null) return
@@ -1231,8 +1093,8 @@ class ChatViewModel(
 
                 val convId = _currentConversationId.value ?: _conversations.value.firstOrNull()?.id
                 val recentHistory = if (convId != null) {
-                    daexMemory.getRecentHistory(convId, limit = 15)
-                        .filter { (it.role == "user" || it.role == "model") && !it.content.startsWith("[CONTEXT COMPACTION]:") }
+                    val recent = daexMemory.getRecentHistory(convId, limit = 15)
+                    ContextWindow.newest(recent.filter(::isSaid), CURATION_TOKENS)
                 } else {
                     emptyList()
                 }

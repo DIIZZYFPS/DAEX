@@ -1,54 +1,58 @@
 package com.daex.android
 
-import androidx.compose.runtime.CompositionLocalProvider
-import com.daex.android.ui.components.LocalTick
-import com.daex.android.ui.components.pageTransition
-import com.daex.android.ui.theme.DaexTheme
-import com.daex.android.ui.viewmodels.HapticType
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import com.daex.android.ui.viewmodels.AudioSessionViewModel
-import com.daex.android.ui.viewmodels.ChatViewModel
-import com.daex.android.ui.viewmodels.DeskViewModel
-import com.daex.android.ui.viewmodels.OnboardingViewModel
-import com.daex.android.ui.viewmodels.SettingsViewModel
-import com.daex.android.ui.viewmodels.TtsViewModel
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.daex.android.data.CrashLogWriter
 import com.daex.android.data.DaexMemory
-import com.daex.android.framework.DeviceService
+import com.daex.android.data.DaexPreferences
+import com.daex.android.data.DaexRagImpl
 import com.daex.android.data.ModelManager
 import com.daex.android.framework.DaexEmbedder
-import com.daex.android.data.DaexRagImpl
-import com.daex.android.ui.theme.DaexAppTheme
-import com.daex.android.ui.theme.DesignTokens
+import com.daex.android.framework.DeviceService
+import com.daex.android.framework.tools.RuntimePermissions
+import com.daex.android.ui.ChangelogModal
 import com.daex.android.ui.ChatDrawer
 import com.daex.android.ui.ChatPlaces
+import com.daex.android.ui.CrashReportModal
 import com.daex.android.ui.DeskScreen
 import com.daex.android.ui.EnginesScreen
 import com.daex.android.ui.ExecutionScreen
-import com.daex.android.ui.SettingsScreen
-import com.daex.android.ui.components.Place
-
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.background
-import androidx.compose.ui.Modifier
-import kotlinx.coroutines.flow.first
 import com.daex.android.ui.LandingScreen
-import com.daex.android.ui.CrashReportModal
-import com.daex.android.ui.ChangelogModal
+import com.daex.android.ui.SettingsScreen
 import com.daex.android.ui.compareSemVer
-import com.daex.android.data.CrashLogWriter
-import com.daex.android.data.DaexPreferences
+import com.daex.android.ui.components.LocalTick
+import com.daex.android.ui.components.Place
+import com.daex.android.ui.components.pageTransition
+import com.daex.android.ui.theme.DaexAppTheme
+import com.daex.android.ui.theme.DaexTheme
+import com.daex.android.ui.theme.DesignTokens
+import com.daex.android.ui.viewmodels.AudioSessionViewModel
+import com.daex.android.ui.viewmodels.ChatViewModel
+import com.daex.android.ui.viewmodels.DeskViewModel
+import com.daex.android.ui.viewmodels.HapticType
+import com.daex.android.ui.viewmodels.OnboardingViewModel
+import com.daex.android.ui.viewmodels.SettingsViewModel
+import com.daex.android.ui.viewmodels.TtsViewModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class Screen {
@@ -73,6 +77,26 @@ private val Place.screen: Screen
     }
 
 class MainActivity : ComponentActivity() {
+    private var permissionAnswer: CompletableDeferred<Boolean>? = null
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionAnswer?.complete(granted)
+    }
+
+    /** Asks Android for a permission a tool needs, and waits for the user's answer. */
+    private suspend fun askPermission(permission: String): Boolean = withContext(Dispatchers.Main) {
+        permissionAnswer?.complete(false)
+        val answer = CompletableDeferred<Boolean>()
+        permissionAnswer = answer
+        permissionLauncher.launch(permission)
+        answer.await()
+    }
+
+    override fun onDestroy() {
+        // Nobody is left to answer: the tool goes on without the permission instead of waiting.
+        permissionAnswer?.complete(false)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -86,13 +110,13 @@ class MainActivity : ComponentActivity() {
         val daexEmbedder = DaexEmbedder(this, modelManager)
         val daexMemory = DaexMemory(boxStore, daexEmbedder, this.applicationContext)
         // On-device LiteRT, or the desktop's model through the phone's turn loop: whichever is loaded.
+        val permissions = RuntimePermissions(applicationContext).also { it.ask = ::askPermission }
         val daexService = com.daex.android.framework.EngineRouter(
-            local = com.daex.android.framework.DaexServiceImpl(this, daexMemory),
-            remote = com.daex.android.framework.remote.RemoteDaexService(this, daexMemory)
+            local = com.daex.android.framework.DaexServiceImpl(this, daexMemory, permissions),
+            remote = com.daex.android.framework.remote.RemoteDaexService(this, daexMemory, permissions)
         )
         val daexCoreMemory = com.daex.android.framework.DaexCoreMemoryImpl(this)
         val daexRag = DaexRagImpl(this.applicationContext, boxStore, daexEmbedder)
-        val daexSkillManager = com.daex.android.data.DaexSkillManagerImpl(this)
 
         setContent {
             val daexPreferences = remember { DaexPreferences(this@MainActivity) }
@@ -125,7 +149,6 @@ class MainActivity : ComponentActivity() {
                     daexCoreMemory = daexCoreMemory,
                     preferences = daexPreferences,
                     daexRag = daexRag,
-                    daexSkillManager = daexSkillManager,
                     context = applicationContext,
                     settingsViewModel = settingsViewModel,
                     ttsViewModel = ttsViewModel
