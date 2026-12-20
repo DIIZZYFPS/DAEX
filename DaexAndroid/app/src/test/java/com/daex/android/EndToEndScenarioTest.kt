@@ -61,6 +61,9 @@ private class FakeDaexService : DaexService {
         loaded = false
     }
 
+    var nextSteps: List<String> = emptyList()
+    var duringStep: () -> Unit = {}
+
     override suspend fun generateResponse(
         messages: List<Message>,
         systemContext: String,
@@ -80,6 +83,11 @@ private class FakeDaexService : DaexService {
     ): GenerationResult {
         lastMessages = messages
         lastSystemContext = systemContext
+        nextSteps.forEach { step ->
+            onStatusUpdate?.invoke("$step...")
+            duringStep()
+            onStatusUpdate?.invoke(null)
+        }
         nextResponse.split(" ").forEach { onToken("$it ") }
         return GenerationResult(text = nextResponse, tokensPerSecond = 42.0, cards = nextCards)
     }
@@ -327,6 +335,22 @@ class EndToEndScenarioTest {
         chatViewModel.submitPrompt("no thanks")
         awaitUntil { shown("card-2")?.state == ActionCard.State.DISMISSED }
         assertEquals(1, performed.size)
+    }
+
+    @Test
+    fun `what a tool does shows once, while it runs and after`() = runBlocking {
+        settingsViewModel.loadModel(testModel)
+        awaitUntil { settingsViewModel.modelStatus.value == ModelStatus.READY }
+        val step = "checking the weather"
+        fun places() = chatViewModel.messages.value.count { step in it.content || step in it.toolStatus.orEmpty() }
+        val seen = mutableListOf<Int>()
+        fakeDaexService.nextSteps = listOf(step, step)
+        fakeDaexService.duringStep = { seen += places() }
+        chatViewModel.submitPrompt("weather?")
+        awaitUntil(timeoutMs = 5000) { seen.size == 2 && !chatViewModel.isGenerating.value }
+        assertEquals(listOf(1, 1), seen)
+        assertEquals(1, places())
+        assertTrue(chatViewModel.messages.value.none { it.toolStatus != null || it.content.endsWith("...") })
     }
 
     @Test

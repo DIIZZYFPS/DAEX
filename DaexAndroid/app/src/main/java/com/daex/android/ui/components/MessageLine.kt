@@ -111,6 +111,9 @@ fun MessageLine(
                 colors = markdownColor(text = tones.white),
                 modifier = Modifier.fillMaxWidth()
             )
+            if (isLive && message.thoughtContent.isNullOrEmpty() && !message.toolStatus.isNullOrEmpty()) {
+                WorkLineText(workLineText(message.toolStatus), DaexTheme.colors.icarus)
+            }
         }
 
         if ((onSpeak != null || onTogglePin != null) && message.content.isNotEmpty()) {

@@ -23,21 +23,27 @@ import com.daex.android.ui.theme.DaexTheme
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * The picture on a card. It moves when the card is new (`isFresh`) and whenever something happens
- * to it; otherwise it is still, so that an old conversation doesn't come alive when scrolled.
+ * The picture on a card. It keeps moving while the card is open, and rests once it is answered. It
+ * only dithers in when the card is new (`isFresh`).
  */
 @Suppress("FunctionNaming")
 @Composable
 fun CardFigure(card: ActionCard, isFresh: Boolean, modifier: Modifier = Modifier) {
     val figure = remember(card.kind, card.forecast) { Figure.of(card) }
     val mood = Mood.of(card.state)
-    val at by rememberTime(mood, DotArt.seconds(figure, mood), isFresh || mood == Mood.WORKS)
+    val end = DotArt.seconds(mood)
+    val from = when {
+        isFresh -> 0f
+        end.isFinite() -> end
+        else -> DotArt.DITHER_S
+    }
+    val at by rememberTime(mood, end, from, still = end)
     DotCanvas(
         modifier.size((DotArt.WIDTH * PITCH_DP + DotArt.WIDTH / 2 * GAP_DP).dp, heightOf(DotArt.HEIGHT))
     ) { DotArt.draw(figure, mood, at) }
 }
 
-/** The way there, plotted in dots, and a pip that takes it. */
+/** The way there, plotted in dots, and a pip that takes it, again and again. */
 @Suppress("FunctionNaming")
 @Composable
 fun RoutePlot(route: Route, mode: String?, isSearching: Boolean, isFresh: Boolean, modifier: Modifier = Modifier) {
@@ -47,32 +53,34 @@ fun RoutePlot(route: Route, mode: String?, isSearching: Boolean, isFresh: Boolea
         val art = remember(columns, trip, mode) {
             RouteArt(columns, ROUTE_ROWS, trip?.path, RouteArt.gait(mode, trip != null))
         }
-        val seconds = if (isSearching) Float.POSITIVE_INFINITY else art.seconds
-        val at by rememberTime(mode to isSearching, seconds, isFresh || isSearching)
-        DotCanvas(Modifier.fillMaxWidth().height(heightOf(ROUTE_ROWS))) { art.draw(at, isSearching) }
+        val end = if (isSearching) 0f else art.seconds
+        val at by rememberTime(mode to isSearching, DotArt.STILL, from = if (isFresh) 0f else end, still = end)
+        DotCanvas(Modifier.fillMaxWidth().height(heightOf(ROUTE_ROWS))) {
+            art.draw(if (isSearching) at else at % (art.seconds + PAUSE_S), isSearching)
+        }
     }
 }
 
 /**
- * Seconds since `what` began, in a terminal's steps, until `seconds`. The first one only runs if
- * `startsNow`; later changes always do. Without animations on the phone it is at the end at once.
+ * Seconds since `what` began, in a terminal's steps, until `end`. The first one starts at `from`,
+ * later ones at 0. Without animations on the phone it stays at `still`.
  */
 @Composable
-private fun rememberTime(what: Any, seconds: Float, startsNow: Boolean): State<Float> {
+private fun rememberTime(what: Any, end: Float, from: Float, still: Float): State<Float> {
     val last = remember { arrayOf(what) }
-    val at = remember(what) { mutableFloatStateOf(if (startsNow || last[0] != what) 0f else seconds) }
+    val start = remember(what) { if (last[0] == what) from else 0f }
+    val at = remember(what) { mutableFloatStateOf(start) }
     LaunchedEffect(what) {
         last[0] = what
         if (currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f) {
-            // A still picture; for something under way, any moment of it will do.
-            if (seconds.isFinite()) at.floatValue = seconds
+            at.floatValue = still
             return@LaunchedEffect
         }
         val begin = withFrameNanos { it }
-        while (at.floatValue < seconds) {
+        while (at.floatValue < end) {
             val steps = withFrameNanos { (it - begin) / STEP_NANOS }
             // Only a new step is a new picture.
-            at.floatValue = (steps / DotArt.STEPS_PER_SECOND.toFloat()).coerceAtMost(seconds)
+            at.floatValue = (start + steps / DotArt.STEPS_PER_SECOND.toFloat()).coerceAtMost(end)
         }
     }
     return at
@@ -111,6 +119,9 @@ private const val PITCH_DP = 2.6f
 private const val GAP_DP = 0.8f
 private const val RADIUS = 0.38f
 private const val UNLIT = 0.05f
+
+/** How long the pip stays before it sets out again. */
+private const val PAUSE_S = 2f
 private const val ROUTE_ROWS = 24
 private const val CELL_ROWS = 4
 private const val STEP_NANOS = 1_000_000_000L / DotArt.STEPS_PER_SECOND

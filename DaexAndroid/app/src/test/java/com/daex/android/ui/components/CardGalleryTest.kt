@@ -22,6 +22,7 @@ import com.daex.android.framework.cards.Spot
 import com.daex.android.framework.cards.Trip
 import com.daex.android.ui.theme.DaexAppTheme
 import com.daex.android.ui.theme.DaexTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -127,28 +128,34 @@ class CardGalleryTest(private val page: Int) {
         }
     }
 
-    @Test
-    fun `new cards move and come to rest`() {
-        show(shownAt = System.currentTimeMillis())
-        val moments = MOMENTS.map { until ->
-            composeRule.mainClock.advanceTimeBy(until - composeRule.mainClock.currentTime)
-            picture("${page}_$until")
-        }
-        assertFalse(moments[0].sameAs(moments[1]))
-        assertTrue(moments[moments.lastIndex - 1].sameAs(moments.last()))
+    private fun at(until: Long, name: String = "${page}_$until"): Bitmap {
+        composeRule.mainClock.advanceTimeBy(until - composeRule.mainClock.currentTime)
+        return picture(name)
     }
 
     @Test
-    fun `cards of an old conversation are still`() {
+    fun `cards move while they are open, and rest when they are answered`() {
+        show(shownAt = System.currentTimeMillis())
+        val moments = MOMENTS.map { at(it) }
+        assertFalse(moments[0].sameAs(moments[1]))
+        val late = moments.takeLast(LATE)
+        assertEquals(page == ANSWERED, late.all { it.sameAs(late[0]) })
+    }
+
+    @Test
+    fun `cards of an old conversation are there at once`() {
         show(shownAt = 0)
-        composeRule.mainClock.advanceTimeBy(100)
-        val first = picture("${page}_old")
-        composeRule.mainClock.advanceTimeBy(1_000)
-        assertTrue(first.sameAs(picture("${page}_old")))
+        val first = at(100, "${page}_old")
+        // Those that were answered long ago don't act it out again.
+        if (page == ANSWERED) assertTrue(first.sameAs(at(400, "${page}_old")))
     }
 
     companion object {
-        private val MOMENTS = listOf(250L, 700L, 1_200L, 1_800L, 9_000L, 10_000L)
+        private val MOMENTS = listOf(250L, 700L, 1_200L, 1_800L, 9_000L, 9_400L, 9_900L)
+        private const val LATE = 3
+
+        /** The page of cards that are done, failed and expired. */
+        private const val ANSWERED = 2
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "page {0}")

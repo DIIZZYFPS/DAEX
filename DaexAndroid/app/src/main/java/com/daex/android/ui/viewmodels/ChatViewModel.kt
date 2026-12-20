@@ -24,6 +24,7 @@ import com.daex.android.framework.cards.Route
 import com.daex.android.framework.documentsBlock
 import com.daex.android.framework.earlierBlock
 import com.daex.android.framework.memoryBlock
+import com.daex.android.ui.components.SYSTEM_LOG_PREFIX
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -33,8 +34,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 // ~30fps: fast enough that throttled streaming text looks continuous, far less often than per-token.
 private const val STREAM_UI_THROTTLE_MS = 33L
@@ -419,6 +422,24 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * What a tool is doing. It shows in the reply while it runs, and only there; once it is done
+     * (`status` is null) it becomes a work line, if the conversation `keeps` those.
+     */
+    private fun showStatus(convId: String, replyId: String, status: String?, keeps: Boolean = true) {
+        var step: Message? = null
+        _messages.update { messages ->
+            fun line(of: String) = "$SYSTEM_LOG_PREFIX ${of.removeSuffix("...")}"
+            val finished = messages.find { it.id == replyId }?.toolStatus
+            step = finished?.takeIf { status == null && keeps }
+                ?.let { Message(id = "log_" + UUID.randomUUID(), role = "system", content = line(it)) }
+            // The same step twice in a row, with other details, is the line that is already there.
+            val live = status?.takeIf { messages.lastOrNull()?.content != line(it) }
+            messages.map { if (it.id == replyId) it.copy(toolStatus = live) else it } + listOfNotNull(step)
+        }
+        step?.let { viewModelScope.launch { daexMemory?.saveMessage(convId, it) } }
+    }
+
     /** Another choice on an information card, such as walking instead of driving. */
     fun chooseOnCard(message: Message, chosen: ActionCard) {
         val convId = _currentConversationId.value ?: return
@@ -598,47 +619,7 @@ class ChatViewModel(
                         customSystemPrompt = settingsViewModel.customSystemPrompt.value,
                         isToolCallingEnabled = settingsViewModel.isToolCallingEnabled.value,
                         disabledToolIds = settingsViewModel.disabledToolIds.value,
-                        onStatusUpdate = { status ->
-                            val updated = _messages.value.toMutableList()
-                            val idx = updated.indexOfFirst { it.id == modelMsgId }
-                            if (idx != -1) {
-                                updated[idx] = updated[idx].copy(toolStatus = status)
-                                _messages.value = updated
-                            }
-                            if (status != null) {
-                                val convId = _currentConversationId.value
-                                if (convId != null) {
-                                    val logMsgId = "log_" + System.currentTimeMillis()
-                                    val logMsg = Message(
-                                        id = logMsgId,
-                                        role = "system",
-                                        content = "[SYSTEM_LOG]: $status"
-                                    )
-                                    _messages.value = _messages.value + logMsg
-                                    viewModelScope.launch {
-                                        daexMemory?.saveMessage(convId, logMsg)
-                                    }
-                                }
-                            } else {
-                                val convId = _currentConversationId.value
-                                if (convId != null) {
-                                    val messagesCopy = _messages.value.toMutableList()
-                                    val logIdx = messagesCopy.indexOfLast {
-                                        it.role == "system" && it.content.startsWith("[SYSTEM_LOG]:") && it.content.endsWith("...")
-                                    }
-                                    if (logIdx != -1) {
-                                        val oldMsg = messagesCopy[logIdx]
-                                        val cleanContent = oldMsg.content.removeSuffix("...")
-                                        val updatedMsg = oldMsg.copy(content = cleanContent)
-                                        messagesCopy[logIdx] = updatedMsg
-                                        _messages.value = messagesCopy
-                                        viewModelScope.launch {
-                                            daexMemory?.saveMessage(convId, updatedMsg)
-                                        }
-                                    }
-                                }
-                            }
-                        },
+                        onStatusUpdate = { status -> showStatus(convId, modelMsgId, status) },
                         maxTokens = settingsViewModel.maxTokens.value
                     ) { token ->
                         if (!isActive) return@generateResponse
@@ -786,14 +767,7 @@ class ChatViewModel(
                         customSystemPrompt = settingsViewModel.customSystemPrompt.value,
                         isToolCallingEnabled = settingsViewModel.isToolCallingEnabled.value,
                         disabledToolIds = settingsViewModel.disabledToolIds.value,
-                        onStatusUpdate = { status ->
-                            val updated = _messages.value.toMutableList()
-                            val idx = updated.indexOfFirst { it.id == modelMsgId }
-                            if (idx != -1) {
-                                updated[idx] = updated[idx].copy(toolStatus = status)
-                                _messages.value = updated
-                            }
-                        },
+                        onStatusUpdate = { status -> showStatus(convId, modelMsgId, status, keeps = false) },
                         maxTokens = settingsViewModel.maxTokens.value,
                         isLiveVoiceActive = isLiveVoiceActive(),
                         conversationId = convId,

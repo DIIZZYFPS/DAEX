@@ -108,8 +108,8 @@ with nothing to confirm and no expiry. The turn goes on, and the model answers t
 
 Each card has a braille dot picture (`DotArt`), and a route is plotted with its real bends (`RouteArt`, `RouteShape`).
 
-- They move when a card is new or its state changes, for about five seconds, and then rest. Old conversations are still,
-  and so is everything when animations are off in Android.
+- They keep moving while a card is open, and rest once it is answered. Only what is on screen is drawn. Everything is
+  still when animations are off in Android.
 - 12 steps a second, like a terminal. Only the canvas is redrawn.
 - The state shows in the dots: they dither in, a line passes over when it is done, some go missing when it failed, and
   they crumble when it was put aside or expired.

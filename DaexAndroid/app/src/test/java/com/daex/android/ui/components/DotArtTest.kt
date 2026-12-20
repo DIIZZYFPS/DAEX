@@ -13,14 +13,11 @@ class DotArtTest {
         (0 until dots.height).map { y -> (0 until dots.width).map { x -> dots[x, y] } }
 
     @Test
-    fun `every picture moves, and comes to rest where it stays`() {
+    fun `every picture keeps moving`() {
         Figure.entries.forEach { figure ->
-            val end = DotArt.seconds(figure, Mood.ARRIVES)
-            val frames = (0..24).map { levels(DotArt.draw(figure, Mood.WORKS, it / 12f)) }
-            assertTrue(figure.name, frames.distinct().size > 1)
-            val rest = levels(DotArt.draw(figure, Mood.ARRIVES, end))
-            assertEquals(figure.name, rest, levels(DotArt.draw(figure, Mood.ARRIVES, end + 60)))
-            assertTrue(figure.name, end in 4f..7f)
+            fun frame(at: Float) = levels(DotArt.draw(figure, Mood.ARRIVES, at))
+            assertTrue(figure.name, (6..30).map { frame(it / 12f) }.distinct().size > 1)
+            assertTrue(figure.name, (7200..7224).map { frame(it / 12f) }.distinct().size > 1)
         }
     }
 
@@ -28,7 +25,7 @@ class DotArtTest {
     fun `a picture says how its card stands`() {
         ActionCard.Kind.entries.filter { it != ActionCard.Kind.WEATHER }.forEach { kind ->
             val figure = Figure.of(ActionCard("1", kind, "x"))
-            val whole = DotArt.draw(figure, Mood.ARRIVES, 60f).lit
+            val whole = DotArt.draw(figure, Mood.ARRIVES, DotArt.STILL).lit
             assertEquals(whole, DotArt.draw(figure, Mood.ENDS, 60f).lit)
             assertTrue(DotArt.draw(figure, Mood.FAILS, 60f).lit < whole)
             assertTrue(DotArt.draw(figure, Mood.FADES, 60f).lit < DotArt.draw(figure, Mood.FAILS, 60f).lit)

@@ -100,7 +100,7 @@ enum class Figure(val seconds: Float) {
 
 /** How a picture behaves: what its card is doing. */
 enum class Mood {
-    /** Dithers in, moves for a few rounds, and rests. */
+    /** Dithers in, and keeps moving while the card is open. */
     ARRIVES,
 
     /** Keeps moving while something is under way. */
@@ -133,22 +133,23 @@ object DotArt {
 
     /** Pictures change this often, like a terminal's, not at every frame of the screen. */
     const val STEPS_PER_SECOND = 12
-    private const val DITHER_S = 0.5f
-    private const val MOVES_S = 5f
+    const val DITHER_S = 0.5f
     private const val LAST = WIDTH + 3
 
-    /** When the picture comes to rest. */
-    fun seconds(figure: Figure, mood: Mood): Float = when (mood) {
-        Mood.ARRIVES -> figure.seconds * (MOVES_S / figure.seconds).roundToInt()
-        Mood.WORKS -> Float.POSITIVE_INFINITY
+    /** The moment for a picture that shouldn't move. */
+    const val STILL = Float.POSITIVE_INFINITY
+
+    /** When the picture comes to rest, if it does. */
+    fun seconds(mood: Mood): Float = when (mood) {
+        Mood.ARRIVES, Mood.WORKS -> STILL
         Mood.ENDS, Mood.FAILS, Mood.FADES -> 0.8f
     }
 
     fun draw(figure: Figure, mood: Mood, at: Float): Dots {
-        val end = seconds(figure, mood)
+        val end = seconds(mood)
         val rests = at >= end
-        val moves = mood == Mood.WORKS || mood == Mood.ARRIVES && !rests
-        // A round ends in the pose it rests in.
+        val moves = !rests && (mood == Mood.WORKS || mood == Mood.ARRIVES)
+        // A round ends in the pose of a still picture.
         val dots = picture(figure, if (moves) at / figure.seconds % 1f else 1f)
         when (mood) {
             Mood.ARRIVES -> dots.keep(at / DITHER_S)
