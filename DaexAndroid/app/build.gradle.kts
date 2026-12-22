@@ -197,9 +197,6 @@ dependencies {
     // Sherpa-ONNX offline speech engine
     implementation("com.github.k2-fsa:sherpa-onnx:v1.13.1")
     
-    // MediaPipe Tasks Text for LiteRT embedding inference
-    implementation("com.google.mediapipe:tasks-text:0.10.14")
-    
     // Kotlin reflection (needed for LiteRT tool reflection)
     implementation("org.jetbrains.kotlin:kotlin-reflect:2.5.0")
 

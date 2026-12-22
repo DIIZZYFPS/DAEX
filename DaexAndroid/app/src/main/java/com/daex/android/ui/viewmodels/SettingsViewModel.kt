@@ -107,6 +107,9 @@ class SettingsViewModel(
     private val _isSpeculativeDecodingEnabled = MutableStateFlow(false)
     val isSpeculativeDecodingEnabled: StateFlow<Boolean> = _isSpeculativeDecodingEnabled.asStateFlow()
 
+    private val _supportsSpeculativeDecoding = MutableStateFlow(false)
+    val supportsSpeculativeDecoding: StateFlow<Boolean> = _supportsSpeculativeDecoding.asStateFlow()
+
     private val _inferenceTemperature = MutableStateFlow(0.7f)
     val inferenceTemperature: StateFlow<Float> = _inferenceTemperature.asStateFlow()
 
@@ -588,6 +591,7 @@ class SettingsViewModel(
                 val actualBackend = daexService.initContext(modelPath, targetBackend, _isSpeculativeDecodingEnabled.value)
                 _selectedBackend.value = actualBackend
                 _hardwareState.value = actualBackend.name
+                _supportsSpeculativeDecoding.value = daexService.supportsSpeculativeDecoding
 
                 // Warm up the engine silently with 1 token to pre-allocate activation memory
                 try {
@@ -749,6 +753,7 @@ class SettingsViewModel(
         if (isBusy() || !localLoaded) return
         try {
             daexService.releaseContext()
+            _supportsSpeculativeDecoding.value = false
             _modelStatus.value = ModelStatus.NOT_DOWNLOADED
         } catch (_: Exception) {
             // Leave status unchanged if release failed.

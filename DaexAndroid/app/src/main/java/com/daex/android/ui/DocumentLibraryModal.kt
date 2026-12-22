@@ -30,7 +30,7 @@ import com.daex.android.ui.components.SectionLabel
 import com.daex.android.ui.components.WordButton
 import com.daex.android.ui.theme.DaexTheme
 
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentLibraryModal(
@@ -40,7 +40,8 @@ fun DocumentLibraryModal(
     attachedFiles: List<String>,
     onToggleAttachment: (String) -> Unit,
     onDeleteFromLibrary: (String) -> Unit,
-    onUploadNew: () -> Unit
+    onUploadNew: () -> Unit,
+    onAttachPhoto: (() -> Unit)? = null
 ) {
     if (!visible) return
     val tones = DaexTheme.colors.tones
@@ -91,10 +92,19 @@ fun DocumentLibraryModal(
                 }
                 Spacer(Modifier.height(14.dp))
             }
+            if (onAttachPhoto != null) {
+                WordButton(
+                    text = "attach a photo",
+                    modifier = Modifier.fillMaxWidth(),
+                    strong = uploadedFiles.isEmpty(),
+                    onClick = onAttachPhoto
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             WordButton(
                 text = "upload a document",
                 modifier = Modifier.fillMaxWidth(),
-                strong = uploadedFiles.isEmpty(),
+                strong = uploadedFiles.isEmpty() && onAttachPhoto == null,
                 onClick = onUploadNew
             )
         }

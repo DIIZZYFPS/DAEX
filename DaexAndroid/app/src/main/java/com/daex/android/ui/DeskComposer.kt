@@ -1,5 +1,9 @@
 package com.daex.android.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -31,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -40,9 +45,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.daex.android.framework.desk.DeskSession
 import com.daex.android.framework.desk.DeskSessions
 import com.daex.android.ui.components.DaexButton
+import com.daex.android.ui.components.DaexLoader
+import com.daex.android.ui.components.DaexMicIcon
 import com.daex.android.ui.components.DaexSendIcon
 import com.daex.android.ui.components.DaexStopIcon
 import com.daex.android.ui.components.HAIRLINE_DP
@@ -50,29 +58,57 @@ import com.daex.android.ui.components.LocalTick
 import com.daex.android.ui.components.WordButton
 import com.daex.android.ui.components.hairline
 import com.daex.android.ui.theme.DaexTheme
+import com.daex.android.ui.viewmodels.AudioSessionViewModel
 import com.daex.android.ui.viewmodels.DeskViewModel
+import com.daex.android.ui.viewmodels.VoiceState
+
+private enum class DeskActionMode { SEND, STOP, MIC, TRANSCRIBING }
 
 /** Where you write on the Desk: to whoever answers in this session, or into the team chat. */
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 @Composable
-internal fun DeskComposer(deskViewModel: DeskViewModel, enabled: Boolean, isBusy: Boolean, inTeam: Boolean) {
+internal fun DeskComposer(
+    deskViewModel: DeskViewModel,
+    enabled: Boolean,
+    isBusy: Boolean,
+    inTeam: Boolean,
+    audioSessionViewModel: AudioSessionViewModel? = null
+) {
+    val context = LocalContext.current
     val sessions by deskViewModel.sessions.collectAsState()
     val project by deskViewModel.project.collectAsState()
     val standing by deskViewModel.standing.collectAsState()
     val notice by deskViewModel.teamNotice.collectAsState()
+    val fallbackVoice = remember { mutableStateOf(VoiceState.IDLE) }
+    val voiceState by (audioSessionViewModel?.voiceState?.collectAsState() ?: fallbackVoice)
     var chatDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var teamDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val draft = if (inTeam) teamDraft else chatDraft
     val change = { value: TextFieldValue -> if (inTeam) teamDraft = value else chatDraft = value }
-    val send = {
-        val text = draft.text.trim()
+    val sendText: (String) -> Unit = { raw ->
+        val text = raw.trim()
         // A line that didn't leave stays here to be sent again.
         if (enabled && text.isNotEmpty()) {
             val left = if (inTeam) deskViewModel.say(text) else deskViewModel.send(text)
             if (left) change(TextFieldValue())
         }
     }
+    val send = { sendText(draft.text) }
+    val toggleVoice = {
+        audioSessionViewModel?.toggleVoiceInput(
+            onTextResult = { recognized -> sendText(recognized) },
+            onPartialResult = { partial -> change(TextFieldValue(partial, TextRange(partial.length))) }
+        )
+        Unit
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) toggleVoice()
+    }
+    val isDictating = voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING
     val hint = when {
         !enabled -> "not connected"
+        voiceState == VoiceState.LISTENING -> "listening… tap stop to send"
+        voiceState == VoiceState.PROCESSING -> "transcribing…"
         inTeam -> "to Icarus, or @name to an agent"
         else -> "ask ${standing.agent ?: "ICARUS"}"
     }
@@ -88,15 +124,34 @@ internal fun DeskComposer(deskViewModel: DeskViewModel, enabled: Boolean, isBusy
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(DaexTheme.colors.surface.copy(alpha = 0.85f))
-                .border(HAIRLINE_DP.dp, hairline(), RoundedCornerShape(28.dp))
+                .border(
+                    width = if (isDictating) 1.dp else HAIRLINE_DP.dp,
+                    color = if (isDictating) DaexTheme.colors.primary.copy(alpha = 0.65f) else hairline(),
+                    shape = RoundedCornerShape(28.dp)
+                )
                 .padding(4.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            ComposerField(draft, hint, enabled, change, send, Modifier.weight(1f))
-            // Send becomes stop while he works (the TUI's esc).
+            ComposerField(draft, hint, enabled && !isDictating, change, send, Modifier.weight(1f))
             val stopping = !inTeam && isBusy && draft.text.isBlank()
-            SendStopButton(stopping, active = enabled && (stopping || draft.text.isNotBlank())) {
-                if (stopping) deskViewModel.stop() else send()
+            val mode = when {
+                voiceState == VoiceState.PROCESSING -> DeskActionMode.TRANSCRIBING
+                voiceState == VoiceState.LISTENING || stopping -> DeskActionMode.STOP
+                draft.text.isBlank() && audioSessionViewModel != null -> DeskActionMode.MIC
+                else -> DeskActionMode.SEND
+            }
+            val active = enabled && (mode != DeskActionMode.SEND || draft.text.isNotBlank())
+            DeskActionButton(mode = mode, active = active) {
+                when {
+                    isDictating -> toggleVoice()
+                    stopping -> deskViewModel.stop()
+                    draft.text.isBlank() && audioSessionViewModel != null -> {
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (granted) toggleVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    else -> send()
+                }
             }
         }
     }
@@ -157,13 +212,13 @@ private fun ComposerField(
 
 private const val IDLE_TINT = 0.12f
 
-/** The same round button as in the phone's chat. */
+/** The same round button as in the phone's chat, morphing between mic, send, stop and transcribing. */
+@Suppress("FunctionNaming")
 @Composable
-private fun SendStopButton(stopping: Boolean, active: Boolean, onClick: () -> Unit) {
+private fun DeskActionButton(mode: DeskActionMode, active: Boolean, onClick: () -> Unit) {
     val colors = DaexTheme.colors
-    // Solid, because the button sets its own alpha.
     val idle = lerp(colors.surface, colors.onSurface, IDLE_TINT)
-    val back by animateColorAsState(if (active) colors.primary else idle, label = "send")
+    val back by animateColorAsState(if (active) colors.primary else idle, label = "desk_action")
     val tick = LocalTick.current
     DaexButton(
         onClick = {
@@ -172,7 +227,12 @@ private fun SendStopButton(stopping: Boolean, active: Boolean, onClick: () -> Un
         },
         enabled = active,
         modifier = Modifier.size(48.dp).semantics {
-            contentDescription = if (stopping) "stop" else "send"
+            contentDescription = when (mode) {
+                DeskActionMode.STOP -> "stop"
+                DeskActionMode.MIC -> "voice input"
+                DeskActionMode.TRANSCRIBING -> "transcribing"
+                DeskActionMode.SEND -> "send"
+            }
             role = Role.Button
         },
         backgroundColor = back,
@@ -180,8 +240,13 @@ private fun SendStopButton(stopping: Boolean, active: Boolean, onClick: () -> Un
         shape = CircleShape
     ) {
         val ink = if (active) colors.onPrimary else colors.tones.dim
-        Crossfade(stopping, label = "send or stop") {
-            if (it) DaexStopIcon(ink, Modifier.size(20.dp)) else DaexSendIcon(ink, Modifier.size(22.dp))
+        Crossfade(mode, label = "desk_action_icon") { current ->
+            when (current) {
+                DeskActionMode.STOP -> DaexStopIcon(ink, Modifier.size(20.dp))
+                DeskActionMode.MIC -> DaexMicIcon(ink, Modifier.size(19.dp))
+                DeskActionMode.TRANSCRIBING -> DaexLoader(size = 22.dp)
+                DeskActionMode.SEND -> DaexSendIcon(ink, Modifier.size(22.dp))
+            }
         }
     }
 }

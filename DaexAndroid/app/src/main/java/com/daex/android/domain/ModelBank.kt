@@ -39,22 +39,23 @@ object ModelBank {
             "c9190371a5b7a1129af8da87e10b60e1ff9c8967"
 
     val embeddingModel = Model(
-        id = "bert-embedder-litert",
-        name = "BERT Text Embedder (LiteRT)",
-        size = 102_284_792L,
-        description = "Optimized LiteRT text embedding model for on-device vector search and hybrid RAG.",
-        requiredRAM = 256_000_000L,
-        downloadUrl = "https://storage.googleapis.com/mediapipe-models/text_embedder/bert_embedder/float32/1/bert_embedder.tflite",
-        extension = "tflite",
+        id = "embeddinggemma-2-text-270m-litert-lm",
+        name = "EmbeddingGemma 2 (270M)",
+        size = 164_626_432L,
+        description = "On-device EmbeddingGemma 2 model via LiteRT-LM for vector search and hybrid RAG.",
+        requiredRAM = 384_000_000L,
+        downloadUrl = "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/" +
+            "resolve/main/embeddinggemma-2-text-270m.litertlm",
+        extension = "litertlm",
         isEmbedding = true,
         supportedBackends = listOf(BackendType.CPU),
         provider = "Google",
-        familyId = "bert-embedder",
-        familyName = "BERT Embedder",
-        sizeName = "1.0",
-        variantName = "CPU",
+        familyId = "embeddinggemma-2",
+        familyName = "EmbeddingGemma 2",
+        sizeName = "270M",
+        variantName = "LiteRT CPU",
         targetHardware = null,
-        maxContextTokens = 512
+        maxContextTokens = 2048
     )
 
     val generativeModels: List<Model>

@@ -80,6 +80,8 @@ private val Place.screen: Screen
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenPlace = MutableStateFlow<Place?>(null)
+    private val pendingSharedText = MutableStateFlow<String?>(null)
+    private val pendingSharedImage = MutableStateFlow<android.net.Uri?>(null)
     private var permissionAnswer: CompletableDeferred<Boolean>? = null
     private var permissionAsked = ""
     private val permissionLauncher =
@@ -129,6 +131,22 @@ class MainActivity : ComponentActivity() {
             PLACE_DESK -> pendingOpenPlace.value = Place.DESK
             PLACE_PHONE -> pendingOpenPlace.value = Place.PHONE
         }
+        if (intent?.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!text.isNullOrBlank()) {
+                pendingSharedText.value = text
+                pendingOpenPlace.value = Place.PHONE
+            }
+            val uri = androidx.core.content.IntentCompat.getParcelableExtra(
+                intent,
+                Intent.EXTRA_STREAM,
+                android.net.Uri::class.java
+            )
+            if (uri != null) {
+                pendingSharedImage.value = uri
+                pendingOpenPlace.value = Place.PHONE
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -161,6 +179,13 @@ class MainActivity : ComponentActivity() {
             var assistantPreviewNonce by remember { mutableIntStateOf(0) }
             var assistantPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
             val requestedPlace by pendingOpenPlace.collectAsState()
+            val sharedText by pendingSharedText.collectAsState()
+            val sharedImage by pendingSharedImage.collectAsState()
+            LaunchedEffect(sharedImage) {
+                val uri = sharedImage ?: return@LaunchedEffect
+                chatViewModel.attachImageFromUri(uri)
+                pendingSharedImage.value = null
+            }
             val goTo = { to: Place ->
                 place = to
                 currentScreen = to.screen
@@ -304,7 +329,9 @@ class MainActivity : ComponentActivity() {
                                                     onPlace = goTo,
                                                     onMenu = openSidebar,
                                                     savedPromptsVisible = savedPromptsVisible,
-                                                    onSavedPromptsClose = { savedPromptsVisible = false }
+                                                    onSavedPromptsClose = { savedPromptsVisible = false },
+                                                    sharedText = sharedText,
+                                                    onSharedTextConsumed = { pendingSharedText.value = null }
                                                 )
                                             }
                                             Place.DESK -> {
@@ -315,7 +342,8 @@ class MainActivity : ComponentActivity() {
                                                     isAuraEnabled = isAuraEnabled,
                                                     sidebarOpen = sidebarOpen,
                                                     onPlace = goTo,
-                                                    onMenu = openSidebar
+                                                    onMenu = openSidebar,
+                                                    audioSessionViewModel = audioSessionViewModel
                                                 )
                                             }
                                         }

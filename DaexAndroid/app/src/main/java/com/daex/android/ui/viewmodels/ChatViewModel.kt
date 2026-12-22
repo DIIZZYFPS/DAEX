@@ -95,6 +95,12 @@ class ChatViewModel(
     private val _isVectorizing = MutableStateFlow(false)
     val isVectorizing: StateFlow<Boolean> = _isVectorizing.asStateFlow()
 
+    private val _indexingProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val indexingProgress: StateFlow<Pair<Int, Int>?> = _indexingProgress.asStateFlow()
+
+    private val _pendingImagePath = MutableStateFlow<String?>(null)
+    val pendingImagePath: StateFlow<String?> = _pendingImagePath.asStateFlow()
+
     private val _uploadedFiles = MutableStateFlow<List<String>>(emptyList())
     val uploadedFiles: StateFlow<List<String>> = _uploadedFiles.asStateFlow()
 
@@ -300,6 +306,21 @@ class ChatViewModel(
                         preferences.setMessageBackfillDone()
                     } catch (e: Exception) {
                         android.util.Log.e("ChatViewModel", "Message embedding backfill failed", e)
+                    }
+                }
+
+                // Re-embed stored vectors when upgrading the embedding model (e.g. BERT -> EmbeddingGemma 2).
+                val currentEmbedId = preferences?.embeddingModelIdFlow?.first()
+                if (modelManager.isModelDownloaded(embedModel) && currentEmbedId != embedModel.id) {
+                    try {
+                        daexRag.reembedAll()
+                        daexMemory?.reembedAll()
+                        preferences?.setEmbeddingModelId(embedModel.id)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            java.io.File(context.filesDir, "models/bert-embedder-litert.tflite").delete()
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("ChatViewModel", "Embedding model migration failed", e)
                     }
                 }
             }
@@ -519,14 +540,65 @@ class ChatViewModel(
         daexMemory?.saveMessageWithEmbedding(convId, reply)
     }
 
+    fun attachImageFromUri(uri: android.net.Uri) {
+        val ctx = context ?: return
+        viewModelScope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.daex.android.framework.VisionImageHelper.saveUriToCache(ctx, uri)
+            }
+            if (saved != null) {
+                _pendingImagePath.value = saved
+            } else {
+                _errorMessage.value = "Could not load that image."
+            }
+        }
+    }
+
+    fun clearPendingImage() {
+        _pendingImagePath.value = null
+    }
+
+    /** Removes the last user/model turn so the user can edit and resend the prompt. */
+    @Suppress("ReturnCount")
+    fun popLastTurnForEdit(): String? {
+        if (_isGenerating.value) return null
+        val msgs = _messages.value
+        val lastUserIdx = msgs.indexOfLast { it.role == "user" }
+        if (lastUserIdx == -1) return null
+        val removed = msgs.subList(lastUserIdx, msgs.size)
+        val userText = removed.first().content
+        _messages.value = msgs.subList(0, lastUserIdx)
+        val removedIds = removed.map { it.id }
+        viewModelScope.launch {
+            daexMemory?.deleteMessages(removedIds)
+        }
+        return userText
+    }
+
+    /** Re-runs the last user turn against the model, replacing its previous reply. */
+    fun retryLastResponse() {
+        if (_isGenerating.value) return
+        val edited = popLastTurnForEdit() ?: return
+        submitPrompt(edited)
+    }
+
     @Suppress("ReturnCount", "LongMethod", "CyclomaticComplexMethod")
-    fun submitPrompt(prompt: String, speakReply: Boolean = false, screenContext: String? = null) {
-        if (prompt.isBlank() || _isGenerating.value) return
+    fun submitPrompt(
+        prompt: String,
+        speakReply: Boolean = false,
+        screenContext: String? = null,
+        imagePath: String? = null
+    ) {
+        val resolvedImagePath = imagePath ?: _pendingImagePath.value
+        if (prompt.isBlank() && resolvedImagePath == null) return
+        if (_isGenerating.value) return
         if (settingsViewModel.modelStatus.value != ModelStatus.READY || !daexService.isLoaded()) {
             _errorMessage.value = "Model is not loaded yet."
             return
         }
-        if (answerTyped(prompt)) return
+        val effectivePrompt = prompt.ifBlank { "What's in this image?" }
+        if (resolvedImagePath == null && answerTyped(effectivePrompt)) return
+        if (imagePath == null) _pendingImagePath.value = null
 
         viewModelScope.launch {
             // Wait for any in-flight background memory curation to fully stop before starting a
@@ -567,7 +639,11 @@ class ChatViewModel(
                 userMsgId = oldUserMsg.id
                 modelMsgId = oldModelMsg.id
 
-                userMsg = oldUserMsg.copy(content = prompt, timestamp = System.currentTimeMillis())
+                userMsg = oldUserMsg.copy(
+                    content = effectivePrompt,
+                    imagePath = resolvedImagePath,
+                    timestamp = System.currentTimeMillis()
+                )
                 modelMsg = oldModelMsg.copy(content = "", thoughtContent = null, tokensPerSecond = 0.0, timestamp = System.currentTimeMillis() + 1)
 
                 val updated = currentMsgs.toMutableList()
@@ -582,7 +658,12 @@ class ChatViewModel(
                 userMsgId = System.currentTimeMillis().toString()
                 modelMsgId = (System.currentTimeMillis() + 1).toString()
 
-                userMsg = Message(id = userMsgId, role = "user", content = prompt)
+                userMsg = Message(
+                    id = userMsgId,
+                    role = "user",
+                    content = effectivePrompt,
+                    imagePath = resolvedImagePath
+                )
                 modelMsg = Message(id = modelMsgId, role = "model", content = "")
 
                 _messages.value = _messages.value + listOf(userMsg, modelMsg)
@@ -597,7 +678,7 @@ class ChatViewModel(
 
             generationJob = viewModelScope.launch {
                 try {
-                    val prepared = prepareTurn(convId, modelMsgId, prompt)
+                    val prepared = prepareTurn(convId, modelMsgId, effectivePrompt)
                     val combinedContext = listOfNotNull(
                         screenContext?.ifBlank { null },
                         prepared.systemContext.ifBlank { null }
@@ -966,7 +1047,9 @@ class ChatViewModel(
                 }
 
                 if (textContent.isNotBlank()) {
-                    daexRag?.ingestFile(fileName, textContent)
+                    daexRag?.ingestFile(fileName, textContent) { current, total ->
+                        _indexingProgress.value = current to total
+                    }
                     refreshUploadedFiles()
 
                     // Auto-attach to the current session
@@ -984,6 +1067,7 @@ class ChatViewModel(
                 android.util.Log.e("ChatViewModel", "File upload failed", e)
                 _errorMessage.value = "Failed to process file: ${e.message}"
             } finally {
+                _indexingProgress.value = null
                 _isVectorizing.value = false
             }
         }

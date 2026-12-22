@@ -2,102 +2,115 @@ package com.daex.android.framework
 
 import android.content.Context
 import android.util.Log
+import com.daex.android.BuildConfig
 import com.daex.android.data.ModelManager
 import com.daex.android.domain.ModelBank
-import com.google.mediapipe.tasks.core.BaseOptions
-import com.google.mediapipe.tasks.text.textembedder.TextEmbedder
-import com.google.mediapipe.tasks.text.textembedder.TextEmbedder.TextEmbedderOptions
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.EmbeddingEngine
+import com.google.ai.edge.litertlm.EmbeddingEngineConfig
+import com.google.ai.edge.litertlm.EmbeddingOptions
+import com.google.ai.edge.litertlm.InputData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileInputStream
-import java.nio.channels.FileChannel
+import kotlin.math.sqrt
 
+private const val TAG = "DaexEmbedder"
+private const val EMBEDDING_DIM = 512
+private const val NORM_EPS = 1e-9f
+
+/**
+ * On-device semantic text embedder backed by LiteRT-LM's [EmbeddingEngine] running
+ * EmbeddingGemma 2 (270M, Matryoshka-truncated to 512 dims to match ObjectBox HNSW indices).
+ */
 class DaexEmbedder(
     private val context: Context,
     private val modelManager: ModelManager
 ) {
-    private var textEmbedder: TextEmbedder? = null
+    private var embeddingEngine: EmbeddingEngine? = null
 
     suspend fun initEmbeddingContext() {
         withContext(Dispatchers.IO) {
             synchronized(this@DaexEmbedder) {
-                if (textEmbedder != null) return@synchronized
+                if (embeddingEngine?.isInitialized() == true) return@synchronized
 
-                Log.d("DaexEmbedder", "Initializing MediaPipe TextEmbedder...")
+                Log.d(TAG, "Initializing LiteRT-LM EmbeddingEngine...")
                 try {
                     val model = ModelBank.embeddingModel
                     val modelPath = modelManager.getModelPath(model)
                     val modelFile = File(modelPath)
 
                     if (!modelFile.exists()) {
-                        Log.w("DaexEmbedder", "Embedding model file not found at $modelPath")
+                        Log.w(TAG, "Embedding model file not found at $modelPath")
                         return@synchronized
                     }
 
-                    // Map the model file into memory
-                    val byteBuffer = FileInputStream(modelFile).channel.use { channel ->
-                        channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size())
-                    }
-
-                    val baseOptions = BaseOptions.builder()
-                        .setModelAssetBuffer(byteBuffer)
-                        .setDelegate(com.google.mediapipe.tasks.core.Delegate.CPU)
-                        .build()
-
-                    val options = TextEmbedderOptions.builder()
-                        .setBaseOptions(baseOptions)
-                        .build()
-
-                    textEmbedder = TextEmbedder.createFromOptions(context, options)
-                    Log.d("DaexEmbedder", "MediaPipe TextEmbedder initialized successfully with CPU delegate.")
+                    val config = EmbeddingEngineConfig(
+                        modelPath = modelPath,
+                        backend = Backend.CPU(),
+                        cacheDir = context.cacheDir.absolutePath
+                    )
+                    val engine = EmbeddingEngine(config)
+                    engine.initialize()
+                    embeddingEngine = engine
+                    Log.d(TAG, "LiteRT-LM EmbeddingEngine initialized successfully.")
                 } catch (e: Exception) {
-                    Log.e("DaexEmbedder", "Failed to initialize MediaPipe TextEmbedder", e)
+                    Log.e(TAG, "Failed to initialize LiteRT-LM EmbeddingEngine", e)
                 }
             }
         }
     }
 
     /**
-     * Throws on any failure (model unavailable, inference error, empty result) instead of
-     * returning a placeholder vector - a silent zero-vector fallback would get embedded into
-     * ObjectBox as if it were real, permanently corrupting that chunk's retrieval with no sign
-     * anything went wrong. Callers (DaexRag's per-chunk ingest loop and query path) already
-     * catch and handle failures explicitly.
+     * Throws on any failure (model unavailable, inference error, empty result, dimension mismatch)
+     * instead of returning a silent zero-vector that would corrupt ObjectBox retrieval.
      */
-    suspend fun generateEmbedding(text: String, isQuery: Boolean = false): FloatArray {
-        return withContext(Dispatchers.IO) {
-            initEmbeddingContext()
+    suspend fun generateEmbedding(text: String, isQuery: Boolean = false): FloatArray = withContext(Dispatchers.IO) {
+        initEmbeddingContext()
 
-            synchronized(this@DaexEmbedder) {
-                val embedder = textEmbedder
-                    ?: throw IllegalStateException("Embedding model is not available (not downloaded or failed to initialize).")
-
-                try {
-                    val result = embedder.embed(text)
-                    val embeddings = result.embeddingResult().embeddings()
-                    val floatArray = embeddings.firstOrNull()?.floatEmbedding()
-                        ?: throw IllegalStateException("Embedder returned no embedding for input text.")
-
-                    var sum = 0.0f
-                    for (v in floatArray) {
-                        sum += v * v
-                    }
-                    val norm = kotlin.math.sqrt(sum)
-                    if (com.daex.android.BuildConfig.DEBUG) {
-                        Log.d("DaexEmbedder", "Embedding text='${text.take(30).replace("\n", " ")}' -> raw norm=$norm, size=${floatArray.size}, first 5=[${floatArray.take(5).joinToString(", ")}]")
-                    }
-                    if (norm > 1e-9f) {
-                        for (i in floatArray.indices) {
-                            floatArray[i] /= norm
-                        }
-                    }
-                    floatArray
-                } catch (e: Exception) {
-                    Log.e("DaexEmbedder", "Embedding inference failed", e)
-                    throw e
-                }
+        synchronized(this@DaexEmbedder) {
+            val engine = checkNotNull(embeddingEngine) {
+                "Embedding model is not available (not downloaded or failed to init)."
             }
+
+            val formatted = if (isQuery) {
+                "task: search result | query: $text"
+            } else {
+                "title: none | text: $text"
+            }
+            val options = EmbeddingOptions(
+                normalize = true,
+                insertSpecialTokens = true,
+                outputSize = EMBEDDING_DIM
+            )
+            val response = engine.computeEmbedding(listOf(InputData.Text(formatted)), options)
+            val vector = response.embedding
+            check(vector.size == EMBEDDING_DIM) {
+                "Expected $EMBEDDING_DIM-dim embedding, got ${vector.size}"
+            }
+
+            var sumSq = 0.0f
+            for (v in vector) sumSq += v * v
+            val norm = sqrt(sumSq)
+            if (BuildConfig.DEBUG) {
+                val snippet = text.take(PREVIEW_CHARS).replace("\n", " ")
+                Log.d(TAG, "Embedded '$snippet' (query=$isQuery) norm=$norm size=${vector.size}")
+            }
+            if (norm > NORM_EPS) {
+                for (i in vector.indices) vector[i] /= norm
+            }
+            vector
         }
+    }
+
+    fun close() {
+        synchronized(this) {
+            runCatching { embeddingEngine?.close() }
+            embeddingEngine = null
+        }
+    }
+
+    companion object {
+        private const val PREVIEW_CHARS = 30
     }
 }

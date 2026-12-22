@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.daex.android.framework.BackendType
 import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.ui.components.ConfirmDialog
 import com.daex.android.ui.components.DaexSlider
@@ -68,8 +67,7 @@ internal fun AnswersPage(settingsViewModel: SettingsViewModel) {
     val topP by settingsViewModel.inferenceTopP.collectAsState()
     val maxTokens by settingsViewModel.maxTokens.collectAsState()
     val drafts by settingsViewModel.isSpeculativeDecodingEnabled.collectAsState()
-    val currentModel by settingsViewModel.currentModel.collectAsState()
-    val supportsDrafts = currentModel?.supportedBackends != listOf(BackendType.NPU)
+    val supportsDrafts by settingsViewModel.supportsSpeculativeDecoding.collectAsState()
 
     Spacer(Modifier.height(8.dp))
     Group {
@@ -110,7 +108,7 @@ internal fun AnswersPage(settingsViewModel: SettingsViewModel) {
             SwitchRow(
                 "draft ahead",
                 drafts,
-                "a small model guesses ahead to speed up answers (experimental, CPU/GPU)",
+                "uses the model's built-in multi-token drafter to speed up answers",
                 settingsViewModel::setSpeculativeDecodingEnabled
             )
         }

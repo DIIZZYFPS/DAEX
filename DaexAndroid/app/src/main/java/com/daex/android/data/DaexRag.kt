@@ -17,6 +17,7 @@ interface DaexRag {
     suspend fun deleteFileByName(fileName: String)
     suspend fun deleteFile(documentId: String)
     suspend fun hasDocuments(): Boolean
+    suspend fun reembedAll() {}
 }
 
 class DaexRagImpl(
@@ -255,6 +256,25 @@ class DaexRagImpl(
         }
     }
 
+    override suspend fun reembedAll() = withContext(Dispatchers.IO) {
+        val all = chunkBox.all
+        Log.d("DaexRag", "Re-embedding ${all.size} document chunks for new embedder")
+        val batch = mutableListOf<DocumentChunkEntity>()
+        for (chunk in all) {
+            runCatching {
+                chunk.embedding = embedder.generateEmbedding(chunk.content, isQuery = false)
+                batch += chunk
+            }.onFailure {
+                Log.w("DaexRag", "Failed to re-embed chunk ${chunk.fileName}#${chunk.chunkIndex}", it)
+            }
+            if (batch.size >= REEMBED_BATCH_SIZE) {
+                chunkBox.put(batch)
+                batch.clear()
+            }
+        }
+        if (batch.isNotEmpty()) chunkBox.put(batch)
+    }
+
     /**
      * Splits text into overlapping chunks of ~300 characters.
      * Splits by paragraphs first, then by sentences if a paragraph is too long.
@@ -295,5 +315,6 @@ class DaexRagImpl(
         private const val BM25_SCORE_CUTOFF = -0.1
         private const val VECTOR_CANDIDATE_MULTIPLIER = 10
         private const val MIN_VECTOR_CANDIDATES = 50
+        private const val REEMBED_BATCH_SIZE = 64
     }
 }

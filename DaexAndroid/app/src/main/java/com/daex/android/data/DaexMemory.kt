@@ -255,6 +255,41 @@ class DaexMemory(
         }
     }
 
+    /** Re-embeds all searchable messages after switching to a new embedding model. */
+    suspend fun reembedAll() = withContext(Dispatchers.IO) {
+        if (embedder == null) return@withContext
+        val all = messageBox.all.filter { isSearchable(it.toDomain()) }
+        android.util.Log.d("DaexMemory", "Re-embedding ${all.size} messages for new embedder")
+        val batch = mutableListOf<MessageEntity>()
+        for (entity in all) {
+            runCatching {
+                entity.embedding = embedder.generateEmbedding(entity.content, isQuery = false)
+                batch += entity
+            }.onFailure {
+                android.util.Log.w("DaexMemory", "Failed to re-embed message ${entity.uuid}", it)
+            }
+            if (batch.size >= REEMBED_BATCH_SIZE) {
+                messageBox.put(batch)
+                batch.clear()
+            }
+        }
+        if (batch.isNotEmpty()) messageBox.put(batch)
+    }
+
+    suspend fun deleteMessages(messageIds: List<String>) = withContext(Dispatchers.IO) {
+        if (messageIds.isEmpty()) return@withContext
+        saveMutex.withLock {
+            for (uuid in messageIds) {
+                val entity = messageBox.query {
+                    equal(MessageEntity_.uuid, uuid, io.objectbox.query.QueryBuilder.StringOrder.CASE_SENSITIVE)
+                }.findFirst()
+                if (entity != null) {
+                    messageBox.remove(entity)
+                }
+            }
+        }
+    }
+
     /** All pinned messages across every conversation, newest first - backs the saved-prompt library. */
     suspend fun getPinnedMessages(): List<Message> = withContext(Dispatchers.IO) {
         try {
@@ -375,4 +410,8 @@ class DaexMemory(
         timestamp = this.timestamp,
         cards = ActionCard.fromJson(this.cards)
     )
+
+    companion object {
+        private const val REEMBED_BATCH_SIZE = 64
+    }
 }

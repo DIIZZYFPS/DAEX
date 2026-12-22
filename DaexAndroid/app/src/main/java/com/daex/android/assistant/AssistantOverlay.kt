@@ -53,9 +53,11 @@ import com.daex.android.framework.desk.DeskLink
 import com.daex.android.ui.components.Place
 import com.daex.android.ui.viewmodels.ModelStatus
 import com.daex.android.ui.viewmodels.VoiceState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val REVEAL_MS = 320
 private const val CARD_ENTER_FADE_MS = 240
@@ -67,7 +69,7 @@ private const val IME_CLEARANCE_DP = 48
 private const val DEFAULT_BOTTOM_PAD_DP = 14
 private const val DESK_PREVIEW_MESSAGES = 4
 
-@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
 @Composable
 fun AssistantOverlay(
     visible: Boolean,
@@ -156,7 +158,17 @@ fun AssistantOverlay(
                     inputText = ""
                     focusManager.clearFocus()
                     keyboard?.hide()
-                    chat.submitPrompt(clean, speakReply = speak, screenContext = ctx)
+                    val bmp = screenContext?.takeIf { screenAttached }?.screenshot
+                    if (bmp != null) {
+                        scope.launch {
+                            val savedPath = withContext(Dispatchers.IO) {
+                                com.daex.android.framework.VisionImageHelper.saveBitmapToCache(context, bmp)
+                            }
+                            chat.submitPrompt(clean, speakReply = speak, screenContext = ctx, imagePath = savedPath)
+                        }
+                    } else {
+                        chat.submitPrompt(clean, speakReply = speak, screenContext = ctx)
+                    }
                 }
             } else {
                 val payload = if (ctx != null) "$ctx\n\n$clean" else clean

@@ -22,8 +22,11 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.google.ai.edge.litertlm.ToolCall
 import com.google.ai.edge.litertlm.tool
@@ -56,6 +59,7 @@ data class Message(
     val isPinned: Boolean = false,
     val isCompacted: Boolean = false,
     val audioPath: String? = null,
+    val imagePath: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
     /** What this reply offers to do, for the user to confirm. */
     val cards: List<ActionCard> = emptyList()
@@ -96,6 +100,9 @@ interface DaexService {
 
     /** The tokens a request may take, with room left for the reply; null if nothing is loaded. */
     val contextBudget: Int? get() = null
+
+    /** True if the currently loaded model ships a built-in multi-token drafter. */
+    val supportsSpeculativeDecoding: Boolean get() = false
 }
 
 data class GenerationResult(
@@ -115,6 +122,7 @@ class DaexServiceImpl(
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     private var isLoaded = false
+    private var modelSupportsSpecDecode = false
 
     /**
      * Everything about [conversation] that's baked into it when it is made (instructions, sampler,
@@ -134,12 +142,14 @@ class DaexServiceImpl(
     private var conversationMadeAt = 0L
 
     override val contextBudget: Int? get() = BUDGET.tokens.takeIf { isLoaded }
+    override val supportsSpeculativeDecoding: Boolean get() = modelSupportsSpecDecode
 
     companion object {
         private const val TAG = "DaexService"
 
         /** The engine's window: instructions, tools, history and reply together. */
         const val CONTEXT_TOKENS = 4096
+        private const val MAX_IMAGES = 4
         private val BUDGET = TurnBudget.forContext(CONTEXT_TOKENS)
 
         /** Calls to the model in one turn. Phone tasks take one or two. */
@@ -149,28 +159,25 @@ class DaexServiceImpl(
         /** A live-voice conversation is made anew after this long, since it holds the time. */
         private const val REUSE_MS = 5 * 60 * 1000L
         private const val WAV_HEADER_BYTES = 44L
+
+        fun querySpeculativeDecodingSupport(modelPath: String): Boolean = runCatching {
+            ModelInfo.from(modelPath).use { info ->
+                (info as? ModelInfo.Llm)?.hasSpeculativeDecodingSupport() == true
+            }
+        }.getOrDefault(false)
     }
 
     override suspend fun initContext(modelPath: String, backendType: BackendType, isSpeculativeDecodingEnabled: Boolean): BackendType {
         return withContext(Dispatchers.IO) {
             try {
                 releaseContext()
-                Log.d("DaexService", "Initializing LiteRT-LM Engine with model: $modelPath (backend=$backendType, speculative=$isSpeculativeDecodingEnabled)")
-                
-                // Set native log severity to FATAL to suppress noisy NPU dispatch warning logs
-                // try {
-                //     com.google.ai.edge.litertlm.Engine.setNativeMinLogSeverity(com.google.ai.edge.litertlm.LogSeverity.FATAL)
-                // } catch (e: Throwable) {
-                //     Log.w("DaexService", "Failed to set native log severity", e)
-                // }
-
-                // Enable Speculative Decoding / MTP drafters for high-performance inference
-                try {
-                    @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
-                    com.google.ai.edge.litertlm.ExperimentalFlags.enableSpeculativeDecoding = isSpeculativeDecodingEnabled
-                } catch (e: Throwable) {
-                    Log.w("DaexService", "Failed to set speculative decoding flag", e)
-                }
+                val specSupported = querySpeculativeDecodingSupport(modelPath)
+                val useSpecDecode = isSpeculativeDecodingEnabled && specSupported
+                Log.d(
+                    TAG,
+                    "Initializing LiteRT-LM Engine (model=$modelPath, backend=$backendType, " +
+                        "specSupported=$specSupported, specEnabled=$useSpecDecode)"
+                )
 
                 val backend = when (backendType) {
                     BackendType.NPU -> {
@@ -191,41 +198,28 @@ class DaexServiceImpl(
                     BackendType.REMOTE -> throw IllegalArgumentException("a desktop model doesn't load on the phone")
                 }
 
+                val specConfig = if (useSpecDecode) {
+                    SpeculativeDecodingConfig(mode = SpeculativeDecodingMode.ON)
+                } else {
+                    null
+                }
                 val config = EngineConfig(
                     modelPath = modelPath,
                     backend = backend,
                     visionBackend = backend,
                     audioBackend = Backend.CPU(), // Audio preprocessor constraint requires CPU
                     maxNumTokens = CONTEXT_TOKENS,
-                    cacheDir = context.cacheDir.absolutePath
+                    maxNumImages = MAX_IMAGES,
+                    cacheDir = context.cacheDir.absolutePath,
+                    speculativeDecodingConfig = specConfig
                 )
 
-                var newEngine: Engine? = null
-                try {
-                    newEngine = Engine(config)
-                    newEngine.initialize()
-                    try {
-                        @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
-                        com.google.ai.edge.litertlm.ExperimentalFlags.enableSpeculativeDecoding = false
-                    } catch (e: Throwable) {}
-                } catch (specEx: Exception) {
-                    // If speculative decoding initialization failed, retry without it
-                    Log.w("DaexService", "Failed to initialize with speculative decoding, retrying with it disabled", specEx)
-                    try {
-                        @OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
-                        com.google.ai.edge.litertlm.ExperimentalFlags.enableSpeculativeDecoding = false
-                    } catch (e: Throwable) {}
-                    
-                    try {
-                        newEngine?.close()
-                    } catch (e: Throwable) {}
-                    newEngine = Engine(config)
-                    newEngine.initialize()
-                }
+                val newEngine = initializeEngineWithFallback(config, useSpecDecode)
 
                 engine = newEngine
+                modelSupportsSpecDecode = specSupported
                 isLoaded = true
-                Log.d("DaexService", "LiteRT-LM Engine initialized successfully with $backendType")
+                Log.d(TAG, "LiteRT-LM Engine initialized successfully with $backendType")
                 backendType
             } catch (e: Exception) {
                 // Cascading Fallback: NPU -> GPU -> CPU
@@ -268,7 +262,33 @@ class DaexServiceImpl(
             }
             
             isLoaded = false
+            modelSupportsSpecDecode = false
             Log.d("DaexService", "Engine and conversation released")
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun initializeEngineWithFallback(config: EngineConfig, useSpecDecode: Boolean): Engine {
+        var attempt: Engine? = null
+        return try {
+            attempt = Engine(config)
+            attempt.initialize()
+            attempt
+        } catch (ex: Exception) {
+            runCatching { attempt?.close() }
+            when {
+                useSpecDecode -> {
+                    Log.w(TAG, "Failed with speculative decoding, retrying without it", ex)
+                    initializeEngineWithFallback(config.copy(speculativeDecodingConfig = null), useSpecDecode = false)
+                }
+                config.maxNumImages != null -> {
+                    Log.w(TAG, "Failed with maxNumImages=${config.maxNumImages}, retrying without vision limit", ex)
+                    val fallback = Engine(config.copy(maxNumImages = null))
+                    fallback.initialize()
+                    fallback
+                }
+                else -> throw ex
+            }
         }
     }
 
@@ -553,21 +573,32 @@ class DaexServiceImpl(
         override fun execute(paramsJsonString: String) = error("DAEX runs its tools itself")
     }
 
-    @Suppress("ReturnCount")
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
     private fun userMessage(message: Message, text: String): LiteRtMessage {
-        val path = message.audioPath ?: return LiteRtMessage.user(text)
-        val file = java.io.File(path)
-        if (!file.exists() || file.length() <= WAV_HEADER_BYTES) {
-            return LiteRtMessage.user(text.ifBlank { "[Voice Audio Unavailable]" })
-        }
-        val audio = Content.AudioFile(path)
-        return LiteRtMessage.user(
-            if (message.content.isBlank()) {
-                LiteRtContents.of(audio)
-            } else {
-                LiteRtContents.of(audio, Content.Text(message.content))
+        val parts = mutableListOf<Content>()
+        message.audioPath?.let { path ->
+            val file = java.io.File(path)
+            if (file.exists() && file.length() > WAV_HEADER_BYTES) {
+                parts += Content.AudioFile(path)
+            } else if (text.isBlank() && message.imagePath.isNullOrBlank()) {
+                return LiteRtMessage.user("[Voice Audio Unavailable]")
             }
-        )
+        }
+        message.imagePath?.let { path ->
+            val file = java.io.File(path)
+            if (file.exists() && file.length() > 0L) {
+                parts += Content.ImageFile(path)
+            }
+        }
+        if (parts.isEmpty()) return LiteRtMessage.user(text)
+        val caption = when {
+            message.audioPath != null && message.content.isBlank() && message.imagePath == null -> ""
+            text.isNotBlank() -> text
+            message.imagePath != null -> "Describe this image."
+            else -> ""
+        }
+        if (caption.isNotBlank()) parts += Content.Text(caption)
+        return LiteRtMessage.user(LiteRtContents.of(parts))
     }
 
     private fun closeConversation() {

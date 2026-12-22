@@ -54,6 +54,7 @@ class DaexPreferences(private val context: Context) {
         val TTS_VOICE_ID = intPreferencesKey("tts_voice_id")
         val ABOUT_DOC_VERSION = intPreferencesKey("about_doc_version")
         val MESSAGE_BACKFILL_DONE = booleanPreferencesKey("message_backfill_done")
+        val EMBEDDING_MODEL_ID = stringPreferencesKey("embedding_model_id")
         val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
 
         // DAEX Desk: where the desktop's Portal is (a MagicDNS name or Tailscale address).
@@ -206,6 +207,16 @@ class DaexPreferences(private val context: Context) {
     suspend fun setMessageBackfillDone() {
         context.dataStore.edit { preferences ->
             preferences[MESSAGE_BACKFILL_DONE] = true
+        }
+    }
+
+    val embeddingModelIdFlow: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[EMBEDDING_MODEL_ID]
+    }
+
+    suspend fun setEmbeddingModelId(modelId: String) {
+        context.dataStore.edit { preferences ->
+            preferences[EMBEDDING_MODEL_ID] = modelId
         }
     }
 

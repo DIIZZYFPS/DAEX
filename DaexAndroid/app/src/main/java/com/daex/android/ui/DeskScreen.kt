@@ -58,6 +58,7 @@ import com.daex.android.ui.icarus.ICARUS_DOT_DP
 import com.daex.android.ui.icarus.IcarusMood
 import com.daex.android.ui.icarus.rememberIcarusArt
 import com.daex.android.ui.theme.DaexTheme
+import com.daex.android.ui.viewmodels.AudioSessionViewModel
 import com.daex.android.ui.viewmodels.DeskViewModel
 import com.daex.android.ui.viewmodels.TtsViewModel
 import kotlinx.coroutines.flow.filterIsInstance
@@ -72,6 +73,7 @@ private const val FIGURE_ALPHA_TALKING = 0.3f
  * session at a time, as a conversation (speaker column, dim work lines, one live line while he
  * works), and the project's team chat beside it. The sidebar has the other sessions.
  */
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun DeskScreen(
     deskViewModel: DeskViewModel,
@@ -79,7 +81,8 @@ fun DeskScreen(
     isAuraEnabled: Boolean,
     sidebarOpen: Boolean,
     onPlace: (Place) -> Unit,
-    onMenu: () -> Unit
+    onMenu: () -> Unit,
+    audioSessionViewModel: AudioSessionViewModel? = null
 ) {
     val link by deskViewModel.link.collectAsState()
     val messages by deskViewModel.messages.collectAsState()
@@ -132,7 +135,7 @@ fun DeskScreen(
             }
             LinkNote(link)
             PendingApproval(deskViewModel)
-            DeskComposer(deskViewModel, link is DeskLink.Following, isBusy, teamShown)
+            DeskComposer(deskViewModel, link is DeskLink.Following, isBusy, teamShown, audioSessionViewModel)
         }
     }
 }
@@ -272,6 +275,8 @@ private fun DeskConversationPane(deskViewModel: DeskViewModel, ttsViewModel: Tts
     val speakingId by ttsViewModel.speakingMessageId.collectAsState()
     val rows = remember(messages) { grouped(messages) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.size)
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val tick = com.daex.android.ui.components.LocalTick.current
     StickToEnd(listState, session)
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         if (rows.isEmpty()) {
@@ -293,6 +298,14 @@ private fun DeskConversationPane(deskViewModel: DeskViewModel, ttsViewModel: Tts
                     isSpeaking = speakingId == msg.id,
                     onSpeak = if (msg.role == "model") {
                         { ttsViewModel.speakMessage(msg, isLiveVoiceActive = false) }
+                    } else {
+                        null
+                    },
+                    onCopy = if (msg.content.isNotBlank()) {
+                        {
+                            tick()
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(msg.content))
+                        }
                     } else {
                         null
                     },

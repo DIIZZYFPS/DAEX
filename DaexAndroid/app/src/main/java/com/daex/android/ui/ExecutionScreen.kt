@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -88,6 +89,7 @@ fun TelemetryTicker(systemState: String) {
     }
 }
 
+@Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun ExecutionScreen(
     chatViewModel: ChatViewModel,
@@ -100,7 +102,9 @@ fun ExecutionScreen(
     onMenu: () -> Unit,
     /** The saved prompts, which the sidebar opens over this screen. */
     savedPromptsVisible: Boolean,
-    onSavedPromptsClose: () -> Unit
+    onSavedPromptsClose: () -> Unit,
+    sharedText: String? = null,
+    onSharedTextConsumed: () -> Unit = {}
 ) {
     val messages by chatViewModel.messages.collectAsState()
     val isGenerating by chatViewModel.isGenerating.collectAsState()
@@ -113,6 +117,8 @@ fun ExecutionScreen(
     val errorMessage by settingsViewModel.errorMessage.collectAsState()
     val isReasoningEnabled by settingsViewModel.isReasoningEnabled.collectAsState()
     val isVectorizing by chatViewModel.isVectorizing.collectAsState()
+    val indexingProgress by chatViewModel.indexingProgress.collectAsState()
+    val pendingImagePath by chatViewModel.pendingImagePath.collectAsState()
     val uploadedFiles by chatViewModel.uploadedFiles.collectAsState()
     val attachedFiles by chatViewModel.attachedFiles.collectAsState()
     val downloadedModelIds by settingsViewModel.downloadedModelIds.collectAsState()
@@ -235,6 +241,18 @@ fun ExecutionScreen(
     )
 
     var inputText by remember { mutableStateOf("") }
+    LaunchedEffect(sharedText) {
+        if (!sharedText.isNullOrBlank()) {
+            inputText = if (inputText.isBlank()) sharedText else "$inputText\n$sharedText"
+            onSharedTextConsumed()
+        }
+    }
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let { chatViewModel.attachImageFromUri(it) }
+    }
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
 
     val startVoiceAssistant = {
         val speakReplies = isTtsEnabled && isTtsDownloaded
@@ -586,6 +604,7 @@ fun ExecutionScreen(
                     } else {
                         val visibleMessages = messages.filter { !it.content.startsWith(COMPACTION_PREFIX) }
                         val lastModelId = visibleMessages.lastOrNull { it.role == "model" }?.id
+                        val lastUserId = visibleMessages.lastOrNull { it.role == "user" }?.id
                         // Consecutive work lines (tool steps, memory, compaction) collapse into one
                         // expandable line, like the TUI's single live line.
                         val rows = remember(visibleMessages) {
@@ -600,58 +619,77 @@ fun ExecutionScreen(
                             }
                             grouped
                         }
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .drawWithContent {
-                                    drawContent()
-                                    val fadePx = 16.dp.toPx().coerceAtMost(size.height)
-                                    if (fadePx > 0f) {
-                                        drawRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black),
-                                                startY = 0f,
-                                                endY = fadePx
-                                            ),
-                                            size = Size(size.width, fadePx),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                    }
-                                },
-                            contentPadding = PaddingValues(bottom = 16.dp, top = 16.dp)
-                        ) {
-                            items(rows) { group ->
-                                val msg = group.first()
-                                if (msg.role == "system") {
-                                    WorkLines(group)
-                                    return@items
-                                }
-                                val isLastModel = msg.id == lastModelId
-                                MessageLine(
-                                    message = msg,
-                                    isLastModel = isLastModel,
-                                    isGenerating = isGenerating,
-                                    tokenSpeed = tokenSpeed,
-                                    onCard = { card, accept ->
-                                        if (card.state == ActionCard.State.SHOWN) {
-                                            chatViewModel.openShown(card)
-                                        } else {
-                                            chatViewModel.answerCard(msg, card, accept)
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val fadePx = 16.dp.toPx().coerceAtMost(size.height)
+                                        if (fadePx > 0f) {
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(Color.Transparent, Color.Black),
+                                                    startY = 0f,
+                                                    endY = fadePx
+                                                ),
+                                                size = Size(size.width, fadePx),
+                                                blendMode = BlendMode.DstIn
+                                            )
                                         }
                                     },
-                                    onChoose = { card -> chatViewModel.chooseOnCard(msg, card) },
-                                    isSpeaking = msg.id == speakingMessageId,
-                                    onSpeak = if (msg.role != "model") null else {
-                                        { ttsViewModel.speakMessage(msg, false) }
-                                    },
-                                    onTogglePin = if (msg.role == "user" || msg.role == "model") {
-                                        { chatViewModel.togglePin(msg) }
-                                    } else null
-                                )
+                                contentPadding = PaddingValues(bottom = 16.dp, top = 16.dp)
+                            ) {
+                                items(rows) { group ->
+                                    val msg = group.first()
+                                    if (msg.role == "system") {
+                                        WorkLines(group)
+                                        return@items
+                                    }
+                                    val isLastModel = msg.id == lastModelId
+                                    val isLastUser = msg.id == lastUserId
+                                    MessageLine(
+                                        message = msg,
+                                        isLastModel = isLastModel,
+                                        isGenerating = isGenerating,
+                                        tokenSpeed = tokenSpeed,
+                                        onCard = { card, accept ->
+                                            if (card.state == ActionCard.State.SHOWN) {
+                                                chatViewModel.openShown(card)
+                                            } else {
+                                                chatViewModel.answerCard(msg, card, accept)
+                                            }
+                                        },
+                                        onChoose = { card -> chatViewModel.chooseOnCard(msg, card) },
+                                        isSpeaking = msg.id == speakingMessageId,
+                                        onSpeak = if (msg.role != "model") null else {
+                                            { ttsViewModel.speakMessage(msg, false) }
+                                        },
+                                        onTogglePin = if (msg.role == "user" || msg.role == "model") {
+                                            { chatViewModel.togglePin(msg) }
+                                        } else null,
+                                        onCopy = if (msg.content.isNotBlank()) {
+                                            {
+                                                settingsViewModel.triggerHapticFeedback(context)
+                                                clipboardManager.setText(
+                                                    androidx.compose.ui.text.AnnotatedString(msg.content)
+                                                )
+                                            }
+                                        } else null,
+                                        onRetry = if (isLastModel && !isGenerating) {
+                                            { chatViewModel.retryLastResponse() }
+                                        } else null,
+                                        onEdit = if (isLastUser && !isGenerating) {
+                                            {
+                                                chatViewModel.popLastTurnForEdit()?.let { inputText = it }
+                                            }
+                                        } else null
+                                    )
+                                }
+                                item { Spacer(modifier = Modifier.height(1.dp).fillMaxWidth()) }
                             }
-                            item { Spacer(modifier = Modifier.height(1.dp).fillMaxWidth()) }
                         }
                     }
                 }
@@ -667,6 +705,38 @@ fun ExecutionScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (pendingImagePath != null) {
+                        val thumbPath = pendingImagePath.orEmpty()
+                        val thumbBmp by produceState<android.graphics.Bitmap?>(initialValue = null, thumbPath) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching { android.graphics.BitmapFactory.decodeFile(thumbPath) }.getOrNull()
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(HAIRLINE_DP.dp, hairline(), RoundedCornerShape(10.dp))
+                                .clickable { chatViewModel.clearPendingImage() }
+                        ) {
+                            thumbBmp?.let { bmp ->
+                                androidx.compose.foundation.Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "remove attached image",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            BasicText(
+                                text = "×",
+                                style = DaexTheme.typography.mono.copy(color = Color.White, fontSize = 11.sp),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                                    .padding(horizontal = 4.dp)
+                            )
+                        }
+                    }
                     if (attachedFiles.isNotEmpty()) {
                         LazyRow(
                             modifier = Modifier.weight(1f),
@@ -703,7 +773,7 @@ fun ExecutionScreen(
                                 strokeWidth = 2.dp
                             )
                             BasicText(
-                                text = "indexing file",
+                                text = indexingProgress?.let { (c, t) -> "indexing $c/$t" } ?: "indexing file",
                                 style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning)
                             )
                         }
@@ -837,7 +907,7 @@ fun ExecutionScreen(
                                         if (lastUserMsg != null) inputText = lastUserMsg.content
                                     }
                                     isDictating -> startVoiceAssistant()
-                                    inputText.isNotBlank() -> {
+                                    inputText.isNotBlank() || pendingImagePath != null -> {
                                         chatViewModel.submitPrompt(inputText)
                                         inputText = ""
                                     }
@@ -870,7 +940,10 @@ fun ExecutionScreen(
                                 isGenerating || voiceState == VoiceState.LISTENING ->
                                     DaexStopIcon(color = DaexTheme.colors.onPrimary, modifier = Modifier.size(16.dp))
                                 voiceState == VoiceState.PROCESSING -> DaexLoader(size = 24.dp)
-                                else -> Crossfade(targetState = inputText.isBlank(), label = "morph_button") { empty ->
+                                else -> Crossfade(
+                                    targetState = inputText.isBlank() && pendingImagePath == null,
+                                    label = "morph_button"
+                                ) { empty ->
                                     val iconColor = if (!isModelReady) {
                                         DaexTheme.colors.primary.copy(alpha = 0.35f)
                                     } else {
@@ -919,7 +992,15 @@ fun ExecutionScreen(
             attachedFiles = attachedFiles,
             onToggleAttachment = { chatViewModel.toggleAttachedFile(it) },
             onDeleteFromLibrary = { chatViewModel.deleteUploadedFile(it) },
-            onUploadNew = { filePickerLauncher.launch("*/*") }
+            onUploadNew = { filePickerLauncher.launch("*/*") },
+            onAttachPhoto = {
+                documentLibraryVisible = false
+                photoPickerLauncher.launch(
+                    androidx.activity.result.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            }
         )
     }
 }

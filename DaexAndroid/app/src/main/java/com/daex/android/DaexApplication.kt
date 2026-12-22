@@ -21,6 +21,7 @@ class DaexApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()
+        com.daex.android.framework.VisionImageHelper.cleanupOldCache(this)
     }
 
     private fun installCrashHandler() {
