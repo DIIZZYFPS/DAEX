@@ -123,12 +123,15 @@ fun AssistantOverlay(
     var entered by remember { mutableStateOf(false) }
     var exiting by remember(visible, invokeNonce) { mutableStateOf(false) }
     var dismissJob by remember { mutableStateOf<Job?>(null) }
+    var submitJob by remember { mutableStateOf<Job?>(null) }
     var queuedPrompt by remember(visible, invokeNonce) { mutableStateOf<QueuedOverlayPrompt?>(null) }
 
     LaunchedEffect(visible) { entered = visible }
     LaunchedEffect(invokeNonce) {
         dismissJob?.cancel()
         dismissJob = null
+        submitJob?.cancel()
+        submitJob = null
         exiting = false
     }
 
@@ -137,17 +140,31 @@ fun AssistantOverlay(
         when {
             modelStatus == ModelStatus.READY && !isGenerating -> {
                 queuedPrompt = null
-                val savedPath = pending.screenshot?.let { bmp ->
-                    withContext(Dispatchers.IO) {
-                        com.daex.android.framework.VisionImageHelper.saveBitmapToCache(context, bmp)
+                val bmp = pending.screenshot
+                if (bmp != null) {
+                    submitJob?.cancel()
+                    submitJob = scope.launch {
+                        try {
+                            val savedPath = withContext(Dispatchers.IO) {
+                                com.daex.android.framework.VisionImageHelper.saveBitmapToCache(context, bmp)
+                            }
+                            chat.submitPrompt(
+                                pending.text,
+                                speakReply = pending.speak,
+                                screenContext = pending.screenContext,
+                                imagePath = savedPath
+                            )
+                        } finally {
+                            submitJob = null
+                        }
                     }
+                } else {
+                    chat.submitPrompt(
+                        pending.text,
+                        speakReply = pending.speak,
+                        screenContext = pending.screenContext
+                    )
                 }
-                chat.submitPrompt(
-                    pending.text,
-                    speakReply = pending.speak,
-                    screenContext = pending.screenContext,
-                    imagePath = savedPath
-                )
             }
             modelStatus == ModelStatus.ERROR -> {
                 queuedPrompt = null
@@ -158,7 +175,12 @@ fun AssistantOverlay(
     val requestDismiss: () -> Unit = {
         if (!exiting) {
             queuedPrompt = null
+            submitJob?.cancel()
+            submitJob = null
             audio.cancelVoiceInput()
+            chat.cancelGeneration()
+            tts.stopPlayback()
+            if (target == Place.DESK && deskBusy) desk.stop()
             focusManager.clearFocus()
             keyboard?.hide()
             exiting = true
@@ -174,6 +196,8 @@ fun AssistantOverlay(
         dismissJob?.cancel()
         dismissJob = null
         queuedPrompt = null
+        submitJob?.cancel()
+        submitJob = null
         audio.cancelVoiceInput()
         focusManager.clearFocus()
         keyboard?.hide()
@@ -200,11 +224,21 @@ fun AssistantOverlay(
                     focusManager.clearFocus()
                     keyboard?.hide()
                     if (bmp != null) {
-                        scope.launch {
-                            val savedPath = withContext(Dispatchers.IO) {
-                                com.daex.android.framework.VisionImageHelper.saveBitmapToCache(context, bmp)
+                        submitJob?.cancel()
+                        submitJob = scope.launch {
+                            try {
+                                val savedPath = withContext(Dispatchers.IO) {
+                                    com.daex.android.framework.VisionImageHelper.saveBitmapToCache(context, bmp)
+                                }
+                                chat.submitPrompt(
+                                    clean,
+                                    speakReply = speak,
+                                    screenContext = ctx,
+                                    imagePath = savedPath
+                                )
+                            } finally {
+                                submitJob = null
                             }
-                            chat.submitPrompt(clean, speakReply = speak, screenContext = ctx, imagePath = savedPath)
                         }
                     } else {
                         chat.submitPrompt(clean, speakReply = speak, screenContext = ctx)

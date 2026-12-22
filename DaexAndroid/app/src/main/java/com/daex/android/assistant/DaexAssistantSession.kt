@@ -53,6 +53,7 @@ class DaexAssistantSession(context: Context) : VoiceInteractionSession(context) 
     private val invokeNonce = mutableIntStateOf(0)
     private val screenContext = mutableStateOf<AssistScreenContext?>(null)
     private var baselineMessageCount = 0
+    private var handoffToApp = false
 
     override fun onCreate() {
         super.onCreate()
@@ -103,6 +104,7 @@ class DaexAssistantSession(context: Context) : VoiceInteractionSession(context) 
         container.setAssistantVisible(true)
         container.settingsViewModel.triggerHapticFeedback(type = HapticType.TICK)
         screenContext.value = null
+        handoffToApp = false
         baselineMessageCount = container.chatViewModel.messages.value.size
         invokeNonce.intValue += 1
         sessionVisible.value = true
@@ -144,6 +146,11 @@ class DaexAssistantSession(context: Context) : VoiceInteractionSession(context) 
         sessionVisible.value = false
         screenContext.value = null
         app.container.audioSessionViewModel.cancelVoiceInput()
+        if (!handoffToApp) {
+            app.container.chatViewModel.cancelGeneration()
+            app.container.ttsViewModel.stopPlayback()
+        }
+        handoffToApp = false
         app.container.setAssistantVisible(false)
         lifecycleOwner.markPaused()
         super.onHide()
@@ -190,6 +197,7 @@ class DaexAssistantSession(context: Context) : VoiceInteractionSession(context) 
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(MainActivity.EXTRA_OPEN_PLACE, placeExtra)
         }
+        handoffToApp = true
         context.startActivity(intent)
         dismissSession()
     }

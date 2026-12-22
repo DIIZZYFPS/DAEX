@@ -143,6 +143,7 @@ class ChatViewModel(
     val suggestedPrompts: StateFlow<List<String>> = _suggestedPrompts.asStateFlow()
 
     private var searchJob: Job? = null
+    private var pendingSubmitJob: Job? = null
     private var generationJob: Job? = null
     private var curationJob: Job? = null
 
@@ -605,8 +606,9 @@ class ChatViewModel(
         if (resolvedImagePath == null && answerTyped(effectivePrompt)) return
         if (imagePath == null) _pendingImagePath.value = null
 
-        viewModelScope.launch {
-            // Wait for any in-flight background memory curation to fully stop before starting a
+        pendingSubmitJob = viewModelScope.launch {
+            try {
+                // Wait for any in-flight background memory curation to fully stop before starting a
             // new generation - both drive the same DaexServiceImpl engine/conversation, and a
             // bare cancel() (without join) only requests cancellation, it doesn't guarantee
             // curation has actually stopped touching the engine by the time generation starts.
@@ -711,7 +713,8 @@ class ChatViewModel(
 
                     finishReply(convId, modelMsgId, result)
 
-                    if (speakReply && ttsViewModel.isTtsEnabled.value && ttsViewModel.isTtsDownloaded.value) {
+                    val canSpeak = ttsViewModel.isTtsEnabled.value && ttsViewModel.isTtsDownloaded.value
+                    if (isActive && speakReply && canSpeak) {
                         val spoken = streamingUpdater.lastActual.ifBlank {
                             result.cards.filter { it.canAct }.joinToString(" ") { it.question }
                         }
@@ -783,6 +786,9 @@ class ChatViewModel(
                 } finally {
                     _isGenerating.value = false
                 }
+            }
+            } finally {
+                pendingSubmitJob = null
             }
         }
     }
@@ -963,6 +969,9 @@ class ChatViewModel(
     }
 
     fun cancelGeneration() {
+        val pending = pendingSubmitJob
+        pendingSubmitJob = null
+        pending?.cancel()
         val job = generationJob
         job?.cancel()
         daexService.cancelGeneration()

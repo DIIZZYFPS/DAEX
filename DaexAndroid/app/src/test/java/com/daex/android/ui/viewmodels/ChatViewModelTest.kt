@@ -3,10 +3,15 @@ package com.daex.android.ui.viewmodels
 import com.daex.android.MainDispatcherRule
 import com.daex.android.data.DaexMemory
 import com.daex.android.framework.DaexService
+import com.daex.android.framework.GenerationResult
 import com.daex.android.framework.Message
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,5 +111,67 @@ class ChatViewModelTest {
         viewModel.clearError()
 
         assertNull(viewModel.errorMessage.value)
+    }
+
+    @Test
+    fun `cancelGeneration stops TTS playback and skips speaking finished reply`() {
+        val daexMemory = mockk<DaexMemory>(relaxed = true)
+        coEvery { daexMemory.createConversation(any(), any()) } returns "conv-1"
+        val gate = CompletableDeferred<GenerationResult>()
+        val daexService = mockk<DaexService>(relaxed = true)
+        every { daexService.isLoaded() } returns true
+        coEvery {
+            daexService.generateResponse(
+                messages = any(),
+                systemContext = any(),
+                isReasoningEnabled = any(),
+                temperature = any(),
+                topK = any(),
+                topP = any(),
+                customSystemPrompt = any(),
+                isToolCallingEnabled = any(),
+                disabledToolIds = any(),
+                onStatusUpdate = any(),
+                maxTokens = any(),
+                isLiveVoiceActive = any(),
+                conversationId = any(),
+                searchDocuments = any(),
+                onToken = any()
+            )
+        } coAnswers { gate.await() }
+
+        val settings = mockk<SettingsViewModel>(relaxed = true)
+        every { settings.modelStatus } returns MutableStateFlow(ModelStatus.READY)
+        every { settings.currentModel } returns MutableStateFlow(null)
+        every { settings.isReasoningEnabled } returns MutableStateFlow(false)
+        every { settings.inferenceTemperature } returns MutableStateFlow(0.7f)
+        every { settings.inferenceTopK } returns MutableStateFlow(40)
+        every { settings.inferenceTopP } returns MutableStateFlow(0.9f)
+        every { settings.customSystemPrompt } returns MutableStateFlow("")
+        every { settings.isToolCallingEnabled } returns MutableStateFlow(false)
+        every { settings.disabledToolIds } returns MutableStateFlow(emptySet())
+        every { settings.maxTokens } returns MutableStateFlow(512)
+
+        val tts = mockk<TtsViewModel>(relaxed = true)
+        every { tts.isTtsEnabled } returns MutableStateFlow(true)
+        every { tts.isTtsDownloaded } returns MutableStateFlow(true)
+
+        val vm = ChatViewModel(
+            daexService = daexService,
+            daexMemory = daexMemory,
+            settingsViewModel = settings,
+            ttsViewModel = tts
+        )
+
+        vm.submitPrompt("tell me a story", speakReply = true)
+        assertTrue(vm.isGenerating.value)
+
+        vm.cancelGeneration()
+        gate.complete(GenerationResult(text = "Once upon a time", tokensPerSecond = 20.0))
+
+        verify(atLeast = 1) { daexService.cancelGeneration() }
+        verify(atLeast = 1) { tts.stopPlayback() }
+        verify(exactly = 0) { tts.speakLive(any()) }
+        assertFalse(vm.isGenerating.value)
     }
 }
