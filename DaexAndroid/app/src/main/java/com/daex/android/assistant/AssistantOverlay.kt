@@ -2,6 +2,7 @@ package com.daex.android.assistant
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedVisibility
@@ -69,6 +70,13 @@ private const val IME_CLEARANCE_DP = 48
 private const val DEFAULT_BOTTOM_PAD_DP = 14
 private const val DESK_PREVIEW_MESSAGES = 4
 
+private data class QueuedOverlayPrompt(
+    val text: String,
+    val speak: Boolean,
+    val screenContext: String?,
+    val screenshot: Bitmap?
+)
+
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
 @Composable
 fun AssistantOverlay(
@@ -93,6 +101,9 @@ fun AssistantOverlay(
     val desk = container.deskViewModel
 
     val modelStatus by settings.modelStatus.collectAsState()
+    val modelError by settings.errorMessage.collectAsState()
+    val currentModel by settings.currentModel.collectAsState()
+    val downloadedModels by settings.downloadedModelIds.collectAsState()
     val phoneMessages by chat.messages.collectAsState()
     val isGenerating by chat.isGenerating.collectAsState()
     val tokenSpeed by chat.tokenSpeed.collectAsState()
@@ -112,6 +123,7 @@ fun AssistantOverlay(
     var entered by remember { mutableStateOf(false) }
     var exiting by remember(visible, invokeNonce) { mutableStateOf(false) }
     var dismissJob by remember { mutableStateOf<Job?>(null) }
+    var queuedPrompt by remember(visible, invokeNonce) { mutableStateOf<QueuedOverlayPrompt?>(null) }
 
     LaunchedEffect(visible) { entered = visible }
     LaunchedEffect(invokeNonce) {
@@ -120,8 +132,32 @@ fun AssistantOverlay(
         exiting = false
     }
 
+    LaunchedEffect(modelStatus, isGenerating, queuedPrompt) {
+        val pending = queuedPrompt ?: return@LaunchedEffect
+        when {
+            modelStatus == ModelStatus.READY && !isGenerating -> {
+                queuedPrompt = null
+                val savedPath = pending.screenshot?.let { bmp ->
+                    withContext(Dispatchers.IO) {
+                        com.daex.android.framework.VisionImageHelper.saveBitmapToCache(context, bmp)
+                    }
+                }
+                chat.submitPrompt(
+                    pending.text,
+                    speakReply = pending.speak,
+                    screenContext = pending.screenContext,
+                    imagePath = savedPath
+                )
+            }
+            modelStatus == ModelStatus.ERROR -> {
+                queuedPrompt = null
+            }
+        }
+    }
+
     val requestDismiss: () -> Unit = {
         if (!exiting) {
+            queuedPrompt = null
             audio.cancelVoiceInput()
             focusManager.clearFocus()
             keyboard?.hide()
@@ -137,6 +173,7 @@ fun AssistantOverlay(
     val openAppAndClear: (Place) -> Unit = { place ->
         dismissJob?.cancel()
         dismissJob = null
+        queuedPrompt = null
         audio.cancelVoiceInput()
         focusManager.clearFocus()
         keyboard?.hide()
@@ -154,11 +191,14 @@ fun AssistantOverlay(
         if (clean.isNotEmpty()) {
             val ctx = screenContext?.takeIf { screenAttached }?.toPromptContext()
             if (target == Place.PHONE) {
+                val bmp = screenContext?.takeIf { screenAttached }?.screenshot
+                val hasModel = currentModel != null || downloadedModels.isNotEmpty()
+                val canWarm = modelStatus == ModelStatus.LOADING ||
+                    (modelStatus == ModelStatus.NOT_DOWNLOADED && hasModel)
                 if (modelStatus == ModelStatus.READY && !isGenerating) {
                     inputText = ""
                     focusManager.clearFocus()
                     keyboard?.hide()
-                    val bmp = screenContext?.takeIf { screenAttached }?.screenshot
                     if (bmp != null) {
                         scope.launch {
                             val savedPath = withContext(Dispatchers.IO) {
@@ -169,6 +209,12 @@ fun AssistantOverlay(
                     } else {
                         chat.submitPrompt(clean, speakReply = speak, screenContext = ctx)
                     }
+                } else if (canWarm) {
+                    settings.ensureLoaded()
+                    queuedPrompt = QueuedOverlayPrompt(clean, speak, ctx, bmp)
+                    inputText = ""
+                    focusManager.clearFocus()
+                    keyboard?.hide()
                 }
             } else {
                 val payload = if (ctx != null) "$ctx\n\n$clean" else clean
@@ -229,7 +275,8 @@ fun AssistantOverlay(
     } else {
         emptyList()
     }
-    val cardOpen = shownMessages.isNotEmpty() || isBusy
+    val cardOpen = shownMessages.isNotEmpty() || isBusy || queuedPrompt != null ||
+        (target == Place.PHONE && modelStatus == ModelStatus.ERROR)
     val statusLabel = overlayCardStatus(target, modelStatus, isGenerating, tokenSpeed, deskLink, deskBusy)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -291,9 +338,11 @@ fun AssistantOverlay(
                     ExpandedAssistantCard(
                         messages = shownMessages,
                         isPhone = target == Place.PHONE,
-                        isBusy = isBusy,
+                        isBusy = isBusy || queuedPrompt != null,
                         statusLabel = statusLabel,
                         tokenSpeed = tokenSpeed,
+                        queuedPromptText = queuedPrompt?.text,
+                        errorText = if (target == Place.PHONE && modelStatus == ModelStatus.ERROR) modelError else null,
                         onAnswerCard = { msg, card, accept ->
                             chat.answerCard(msg, card, accept)
                             if (accept && card.kind.opensExternalApp) requestDismiss()
@@ -320,7 +369,13 @@ fun AssistantOverlay(
                     amplitude = voiceAmplitude,
                     isBusy = isBusy,
                     isWarming = isWarming,
-                    canSend = target == Place.DESK || modelStatus == ModelStatus.READY,
+                    canSend = target == Place.DESK ||
+                        modelStatus == ModelStatus.READY ||
+                        modelStatus == ModelStatus.LOADING ||
+                        (
+                            modelStatus == ModelStatus.NOT_DOWNLOADED &&
+                                (currentModel != null || downloadedModels.isNotEmpty())
+                            ),
                     onSend = { submit(inputText, false) },
                     onStop = { if (target == Place.PHONE) chat.cancelGeneration() else desk.stop() },
                     onToggleVoice = toggleVoice

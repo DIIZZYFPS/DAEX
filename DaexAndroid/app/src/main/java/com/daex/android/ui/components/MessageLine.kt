@@ -89,7 +89,8 @@ private fun CopyAction(onCopy: () -> Unit) {
 private fun MessageImagePreview(imagePath: String) {
     val bitmap by produceState<Bitmap?>(initialValue = null, imagePath) {
         value = withContext(Dispatchers.IO) {
-            runCatching { BitmapFactory.decodeFile(imagePath) }.getOrNull()
+            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+            runCatching { BitmapFactory.decodeFile(imagePath, opts) }.getOrNull()
         }
     }
     bitmap?.let { bmp ->

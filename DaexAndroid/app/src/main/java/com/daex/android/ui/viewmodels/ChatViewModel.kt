@@ -558,28 +558,33 @@ class ChatViewModel(
         _pendingImagePath.value = null
     }
 
-    /** Removes the last user/model turn so the user can edit and resend the prompt. */
-    @Suppress("ReturnCount")
-    fun popLastTurnForEdit(): String? {
-        if (_isGenerating.value) return null
+    private fun popLastTurn(): Pair<String, String?>? {
         val msgs = _messages.value
         val lastUserIdx = msgs.indexOfLast { it.role == "user" }
-        if (lastUserIdx == -1) return null
+        if (_isGenerating.value || lastUserIdx == -1) return null
         val removed = msgs.subList(lastUserIdx, msgs.size)
-        val userText = removed.first().content
+        val userMsg = removed.first()
         _messages.value = msgs.subList(0, lastUserIdx)
         val removedIds = removed.map { it.id }
         viewModelScope.launch {
             daexMemory?.deleteMessages(removedIds)
         }
+        return userMsg.content to userMsg.imagePath
+    }
+
+    /** Removes the last user/model turn so the user can edit and resend the prompt. */
+    @Suppress("ReturnCount")
+    fun popLastTurnForEdit(): String? {
+        val (userText, imagePath) = popLastTurn() ?: return null
+        if (imagePath != null) _pendingImagePath.value = imagePath
         return userText
     }
 
     /** Re-runs the last user turn against the model, replacing its previous reply. */
     fun retryLastResponse() {
         if (_isGenerating.value) return
-        val edited = popLastTurnForEdit() ?: return
-        submitPrompt(edited)
+        val (userText, imagePath) = popLastTurn() ?: return
+        submitPrompt(userText, imagePath = imagePath)
     }
 
     @Suppress("ReturnCount", "LongMethod", "CyclomaticComplexMethod")

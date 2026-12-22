@@ -2,11 +2,18 @@ package com.daex.android.ui.viewmodels
 
 import com.daex.android.MainDispatcherRule
 import com.daex.android.data.DaexPreferences
+import com.daex.android.data.ModelManager
 import com.daex.android.domain.Model
 import com.daex.android.framework.BackendType
 import com.daex.android.framework.DaexService
+import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -137,5 +144,41 @@ class SettingsViewModelTest {
 
         assertEquals(false, viewModel.isDarkMode.value)
         coVerify(exactly = 1) { prefs.setDarkMode(false) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `back-to-back loadModel and ensureLoaded only call initContext once`() = runTest {
+        val gate = CompletableDeferred<BackendType>()
+        val daexService = mockk<DaexService>(relaxed = true)
+        val modelManager = mockk<ModelManager>(relaxed = true)
+        val prefs = mockk<DaexPreferences>(relaxed = true)
+        val model = testModel()
+
+        coEvery { modelManager.isModelDownloaded(model) } returns true
+        every { modelManager.getModelPath(model) } returns "/tmp/model.bin"
+        coEvery { daexService.initContext(any(), any(), any()) } coAnswers { gate.await() }
+
+        val vm = SettingsViewModel(
+            daexService = daexService,
+            modelManager = modelManager,
+            preferences = prefs
+        )
+
+        vm.loadModel(model)
+        assertEquals(ModelStatus.LOADING, vm.modelStatus.value)
+        vm.ensureLoaded()
+        vm.loadModel(model)
+        vm.ensureLoaded()
+
+        gate.complete(BackendType.CPU)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (vm.modelStatus.value != ModelStatus.READY && System.currentTimeMillis() < deadline) {
+            advanceUntilIdle()
+            Thread.sleep(5)
+        }
+
+        assertEquals(ModelStatus.READY, vm.modelStatus.value)
+        coVerify(exactly = 1) { daexService.initContext("/tmp/model.bin", BackendType.CPU, any()) }
     }
 }

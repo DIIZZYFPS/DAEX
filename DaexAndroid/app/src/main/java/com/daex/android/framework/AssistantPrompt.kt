@@ -32,7 +32,8 @@ fun assistantInstructions(
         add(
             // Without the second sentence, half of all plain questions set off a tool (docs/mobile_harness.md).
             "When the user asks for something a tool does, call a tool; never say it is done unless you called one. " +
-                "Questions, advice, ideas, recipes, writing and maths are yours to answer without tools."
+                "Questions, advice, ideas, recipes, writing and maths are yours to answer without tools. " +
+                "Describe or identify attached images directly without calling tools."
         )
     }
     if (isLiveVoiceActive) {

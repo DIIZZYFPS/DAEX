@@ -26,13 +26,7 @@ class PhoneToolbox(
         searchDocuments: (suspend (String) -> List<String>)?,
         question: String? = null
     ): PhoneToolRunner? {
-        val tools = buildList {
-            if (isToolCallingEnabled) addAll(ToolRegistry.ALL.filter { it.name !in disabledToolIds })
-            if (question != null && !ToolRegistry.mayBeAboutThePast(question)) {
-                removeAll { it.name == "search_past_chats" }
-            }
-            if (searchDocuments != null) add(ToolRegistry.SEARCH_DOCUMENTS)
-        }
+        val tools = selectTools(isToolCallingEnabled, disabledToolIds, hasDocSearch = searchDocuments != null, question)
         if (tools.isEmpty()) return null
         val actions = PhoneActions(context, Contacts(context, permissions), whereabouts, Maps(context, web))
         val weather = Weather(whereabouts, web)
@@ -80,6 +74,22 @@ class PhoneToolbox(
         "device_status" -> actions.deviceStatus()
         "search_past_chats" -> ToolResult(searchChats(args.text("query")))
         else -> ToolResult("error: $name does nothing yet.")
+    }
+
+    private fun selectTools(
+        isToolCallingEnabled: Boolean,
+        disabledToolIds: Set<String>,
+        hasDocSearch: Boolean,
+        question: String?
+    ): List<PhoneTool> = buildList {
+        if (isToolCallingEnabled) addAll(ToolRegistry.ALL.filter { it.name !in disabledToolIds })
+        if (question != null && !ToolRegistry.mayBeAboutThePast(question)) {
+            removeAll { it.name == "search_past_chats" }
+        }
+        if (question != null && !ToolRegistry.asksToOpenApp(question)) {
+            removeAll { it.name == "open_app" }
+        }
+        if (hasDocSearch) add(ToolRegistry.SEARCH_DOCUMENTS)
     }
 
     private suspend fun searchChats(query: String): String {

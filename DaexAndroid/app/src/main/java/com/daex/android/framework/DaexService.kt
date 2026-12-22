@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import com.google.ai.edge.litertlm.Contents as LiteRtContents
@@ -123,6 +125,7 @@ class DaexServiceImpl(
     private var conversation: Conversation? = null
     private var isLoaded = false
     private var modelSupportsSpecDecode = false
+    private val engineMutex = Mutex()
 
     /**
      * Everything about [conversation] that's baked into it when it is made (instructions, sampler,
@@ -169,102 +172,120 @@ class DaexServiceImpl(
 
     override suspend fun initContext(modelPath: String, backendType: BackendType, isSpeculativeDecodingEnabled: Boolean): BackendType {
         return withContext(Dispatchers.IO) {
-            try {
-                releaseContext()
-                val specSupported = querySpeculativeDecodingSupport(modelPath)
-                val useSpecDecode = isSpeculativeDecodingEnabled && specSupported
-                Log.d(
-                    TAG,
-                    "Initializing LiteRT-LM Engine (model=$modelPath, backend=$backendType, " +
-                        "specSupported=$specSupported, specEnabled=$useSpecDecode)"
-                )
+            engineMutex.withLock {
+                initContextLocked(modelPath, backendType, isSpeculativeDecodingEnabled)
+            }
+        }
+    }
 
-                val backend = when (backendType) {
-                    BackendType.NPU -> {
-                        // The Hexagon half of QNN (libQnnHtpV*Skel.so) is loaded by the NPU's own
-                        // loader, which only searches ADSP_LIBRARY_PATH - point it at our libs.
-                        val nativeDir = context.applicationInfo.nativeLibraryDir
-                        android.system.Os.setenv(
-                            "ADSP_LIBRARY_PATH",
-                            "$nativeDir;/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/system/lib/rfsa/adsp;/dsp",
-                            true
-                        )
-                        val targetLibDir = prepareDispatchLibrary()
-                        Log.i(TAG, "Using dispatch library dir for NPU backend: $targetLibDir")
-                        Backend.NPU(targetLibDir)
-                    }
-                    BackendType.GPU -> Backend.GPU()
-                    BackendType.CPU -> Backend.CPU() // Let LiteRT manage thread count optimally
-                    BackendType.REMOTE -> throw IllegalArgumentException("a desktop model doesn't load on the phone")
+    private suspend fun initContextLocked(
+        modelPath: String,
+        backendType: BackendType,
+        isSpeculativeDecodingEnabled: Boolean
+    ): BackendType {
+        try {
+            releaseContextLocked()
+            val specSupported = querySpeculativeDecodingSupport(modelPath)
+            val useSpecDecode = isSpeculativeDecodingEnabled && specSupported
+            Log.d(
+                TAG,
+                "Initializing LiteRT-LM Engine (model=$modelPath, backend=$backendType, " +
+                    "specSupported=$specSupported, specEnabled=$useSpecDecode)"
+            )
+
+            val backend = createBackend(backendType)
+
+            val specConfig = if (useSpecDecode) {
+                SpeculativeDecodingConfig(mode = SpeculativeDecodingMode.ON)
+            } else {
+                null
+            }
+            val config = EngineConfig(
+                modelPath = modelPath,
+                backend = backend,
+                visionBackend = backend,
+                audioBackend = Backend.CPU(), // Audio preprocessor constraint requires CPU
+                maxNumTokens = CONTEXT_TOKENS,
+                maxNumImages = MAX_IMAGES,
+                cacheDir = context.cacheDir.absolutePath,
+                speculativeDecodingConfig = specConfig
+            )
+
+            val newEngine = initializeEngineWithFallback(config, useSpecDecode)
+
+            engine = newEngine
+            modelSupportsSpecDecode = specSupported
+            isLoaded = true
+            Log.d(TAG, "LiteRT-LM Engine initialized successfully with $backendType")
+            return backendType
+        } catch (e: Exception) {
+            // Cascading Fallback: NPU -> GPU -> CPU
+            return when (backendType) {
+                BackendType.NPU -> {
+                    Log.w("DaexService", "NPU initialization failed (missing TF_LITE_AUX), attempting fallback to GPU", e)
+                    initContextLocked(modelPath, BackendType.GPU, isSpeculativeDecodingEnabled)
                 }
-
-                val specConfig = if (useSpecDecode) {
-                    SpeculativeDecodingConfig(mode = SpeculativeDecodingMode.ON)
-                } else {
-                    null
+                BackendType.GPU -> {
+                    Log.w("DaexService", "GPU initialization failed, attempting fallback to CPU", e)
+                    initContextLocked(modelPath, BackendType.CPU, isSpeculativeDecodingEnabled)
                 }
-                val config = EngineConfig(
-                    modelPath = modelPath,
-                    backend = backend,
-                    visionBackend = backend,
-                    audioBackend = Backend.CPU(), // Audio preprocessor constraint requires CPU
-                    maxNumTokens = CONTEXT_TOKENS,
-                    maxNumImages = MAX_IMAGES,
-                    cacheDir = context.cacheDir.absolutePath,
-                    speculativeDecodingConfig = specConfig
-                )
-
-                val newEngine = initializeEngineWithFallback(config, useSpecDecode)
-
-                engine = newEngine
-                modelSupportsSpecDecode = specSupported
-                isLoaded = true
-                Log.d(TAG, "LiteRT-LM Engine initialized successfully with $backendType")
-                backendType
-            } catch (e: Exception) {
-                // Cascading Fallback: NPU -> GPU -> CPU
-                when (backendType) {
-                    BackendType.NPU -> {
-                        Log.w("DaexService", "NPU initialization failed (missing TF_LITE_AUX), attempting fallback to GPU", e)
-                        initContext(modelPath, BackendType.GPU, isSpeculativeDecodingEnabled)
-                    }
-                    BackendType.GPU -> {
-                        Log.w("DaexService", "GPU initialization failed, attempting fallback to CPU", e)
-                        initContext(modelPath, BackendType.CPU, isSpeculativeDecodingEnabled)
-                    }
-                    BackendType.CPU, BackendType.REMOTE -> {
-                        isLoaded = false
-                        Log.e("DaexService", "Failed to initialize LiteRT-LM Engine on $backendType", e)
-                        throw e
-                    }
+                BackendType.CPU, BackendType.REMOTE -> {
+                    isLoaded = false
+                    Log.e("DaexService", "Failed to initialize LiteRT-LM Engine on $backendType", e)
+                    throw e
                 }
             }
         }
     }
 
+    private fun createBackend(backendType: BackendType): Backend = when (backendType) {
+        BackendType.NPU -> {
+            // The Hexagon half of QNN (libQnnHtpV*Skel.so) is loaded by the NPU's own
+            // loader, which only searches ADSP_LIBRARY_PATH - point it at our libs.
+            val nativeDir = context.applicationInfo.nativeLibraryDir
+            android.system.Os.setenv(
+                "ADSP_LIBRARY_PATH",
+                "$nativeDir;/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/system/lib/rfsa/adsp;/dsp",
+                true
+            )
+            val targetLibDir = prepareDispatchLibrary()
+            Log.i(TAG, "Using dispatch library dir for NPU backend: $targetLibDir")
+            Backend.NPU(targetLibDir)
+        }
+        BackendType.GPU -> Backend.GPU()
+        BackendType.CPU -> Backend.CPU() // Let LiteRT manage thread count optimally
+        BackendType.REMOTE -> throw IllegalArgumentException("a desktop model doesn't load on the phone")
+    }
+
     override suspend fun releaseContext() {
         withContext(Dispatchers.IO) {
-            try {
-                conversation?.close()
-            } catch (e: Exception) {
-                Log.e("DaexService", "Error closing conversation", e)
-            } finally {
-                conversation = null
-                conversationSignature = null
+            engineMutex.withLock {
+                releaseContextLocked()
             }
-
-            try {
-                engine?.close()
-            } catch (e: Exception) {
-                Log.e("DaexService", "Error closing engine", e)
-            } finally {
-                engine = null
-            }
-            
-            isLoaded = false
-            modelSupportsSpecDecode = false
-            Log.d("DaexService", "Engine and conversation released")
         }
+    }
+
+    private fun releaseContextLocked() {
+        try {
+            conversation?.close()
+        } catch (e: Exception) {
+            Log.e("DaexService", "Error closing conversation", e)
+        } finally {
+            conversation = null
+            conversationSignature = null
+        }
+
+        try {
+            engine?.close()
+        } catch (e: Exception) {
+            Log.e("DaexService", "Error closing engine", e)
+        } finally {
+            engine = null
+        }
+
+        isLoaded = false
+        modelSupportsSpecDecode = false
+        Log.d("DaexService", "Engine and conversation released")
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -361,9 +382,11 @@ class DaexServiceImpl(
             )
         )
         val out = ReplyStream(maxTokens, onToken)
-        val actsFirst = turn.tools != null && isReasoningEnabled
-        val acted = actsFirst && answer(turn, out, thinking = false, onlyAct = true)
-        if (!acted) answer(turn, out, isReasoningEnabled, onlyAct = false)
+        withContext(Dispatchers.IO) {
+            val actsFirst = turn.tools != null && isReasoningEnabled && turn.question.imagePath == null
+            val acted = actsFirst && answer(turn, out, thinking = false, onlyAct = true)
+            if (!acted) answer(turn, out, isReasoningEnabled, onlyAct = false)
+        }
         return out.finish().copy(cards = turn.tools?.cards.orEmpty())
     }
 
@@ -537,6 +560,11 @@ class DaexServiceImpl(
         if (fitting.size < history.size) {
             Log.i(TAG, "Sending ${fitting.size} of ${history.size} earlier messages: the rest don't fit")
         }
+        val historyImageLimit = (MAX_IMAGES - if (turn.question.imagePath != null) 1 else 0).coerceAtLeast(0)
+        val keptImageIds = fitting.filter { it.role != "model" && !it.imagePath.isNullOrBlank() }
+            .takeLast(historyImageLimit)
+            .map { it.id }
+            .toSet()
         val now = System.currentTimeMillis()
         val config = ConversationConfig(
             systemInstruction = LiteRtContents.of(system),
@@ -546,7 +574,8 @@ class DaexServiceImpl(
                 if (message.role == "model") {
                     LiteRtMessage.model(LiteRtContents.of(text))
                 } else {
-                    userMessage(message, text)
+                    val trimmed = if (message.id in keptImageIds) message else message.copy(imagePath = null)
+                    userMessage(trimmed, text)
                 }
             },
             // null = the model's own channel delimiters from its metadata (Gemma 4 uses
@@ -587,6 +616,7 @@ class DaexServiceImpl(
         message.imagePath?.let { path ->
             val file = java.io.File(path)
             if (file.exists() && file.length() > 0L) {
+                Log.d(TAG, "Attaching image to user message: $path (${file.length()} bytes)")
                 parts += Content.ImageFile(path)
             }
         }
@@ -628,9 +658,9 @@ class DaexServiceImpl(
         }
     }
 
-    override suspend fun generateSilent(prompt: String, maxTokens: Int): String {
+    override suspend fun generateSilent(prompt: String, maxTokens: Int): String = withContext(Dispatchers.IO) {
         val activeEngine = engine ?: throw Exception("Model not loaded.")
-        
+
         // Release the active conversation first to avoid "A session already exists" error
         closeConversation()
 
@@ -648,18 +678,16 @@ class DaexServiceImpl(
         }
 
         try {
-            withContext(Dispatchers.IO) {
-                tempConv.sendMessageAsync(prompt).collect { reply ->
-                    keepReply(splitter.feed(reply.contents.toString()))
-                }
-                keepReply(splitter.finish())
+            tempConv.sendMessageAsync(prompt).collect { reply ->
+                keepReply(splitter.feed(reply.contents.toString()))
             }
+            keepReply(splitter.finish())
         } finally {
             try {
                 tempConv.close()
             } catch (e: Exception) {}
         }
-        return responseText.toString()
+        responseText.toString()
     }
 
     private fun getBestDispatchLibraryName(): String {

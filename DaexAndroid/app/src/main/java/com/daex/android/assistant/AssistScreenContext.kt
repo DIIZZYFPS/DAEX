@@ -33,7 +33,9 @@ data class AssistScreenContext(
         appendLine("[ON_SCREEN_CONTEXT]")
         appendLine(
             "The user summoned you while looking at this screen. When they refer to " +
-                "'this', 'here', or 'there', use the details below instead of older memory."
+                "'this', 'here', or 'there', use the details below instead of older memory. " +
+                "A screenshot of this screen may be attached — inspect the image directly for visual questions. " +
+                "The user is already in this app; do not call open_app for it."
         )
         if (appLabel.isNotBlank()) appendLine("Active app: $appLabel")
         if (!webUri.isNullOrBlank()) appendLine("URL: $webUri")

@@ -117,6 +117,7 @@ class DaexMemory(
                     isPinned = message.isPinned,
                     isCompacted = message.isCompacted,
                     audioPath = message.audioPath,
+                    imagePath = message.imagePath,
                     cards = ActionCard.toJson(message.cards),
                     embedding = embedding
                 )
@@ -128,6 +129,7 @@ class DaexMemory(
                 entity.isPinned = message.isPinned
                 entity.isCompacted = message.isCompacted
                 entity.audioPath = message.audioPath
+                entity.imagePath = message.imagePath
                 entity.cards = ActionCard.toJson(message.cards)
                 if (embedding != null) {
                     entity.embedding = embedding
@@ -407,6 +409,7 @@ class DaexMemory(
         isPinned = this.isPinned,
         isCompacted = this.isCompacted,
         audioPath = this.audioPath,
+        imagePath = this.imagePath,
         timestamp = this.timestamp,
         cards = ActionCard.fromJson(this.cards)
     )

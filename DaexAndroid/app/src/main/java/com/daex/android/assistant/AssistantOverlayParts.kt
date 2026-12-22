@@ -208,6 +208,8 @@ internal fun ExpandedAssistantCard(
     isBusy: Boolean,
     statusLabel: String,
     tokenSpeed: Double,
+    queuedPromptText: String? = null,
+    errorText: String? = null,
     onAnswerCard: (Message, ActionCard, Boolean) -> Unit,
     onChooseCard: (Message, ActionCard) -> Unit,
     onOpenApp: () -> Unit,
@@ -306,6 +308,26 @@ internal fun ExpandedAssistantCard(
                     )
                 }
             }
+        } else if (queuedPromptText != null) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                BasicText(
+                    text = queuedPromptText,
+                    style = DaexTheme.typography.body1.copy(color = tones.soft, fontSize = 14.sp)
+                )
+                BasicText(
+                    text = statusLabel.ifBlank { "warming engine…" },
+                    style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 12.sp)
+                )
+            }
+        } else if (!errorText.isNullOrBlank()) {
+            BasicText(
+                text = errorText,
+                style = DaexTheme.typography.mono.copy(color = colors.burn, fontSize = 12.sp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+            )
         } else {
             BasicText(
                 text = statusLabel.ifBlank { "warming engine…" },

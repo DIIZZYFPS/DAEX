@@ -19,6 +19,7 @@ import com.daex.android.framework.remote.DeskModelDiscovery
 import com.daex.android.framework.remote.RemoteDaexService
 import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.ui.theme.DesignTokens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ModelStatus {
     NOT_DOWNLOADED, DOWNLOADING, LOADING, READY, ERROR
@@ -50,6 +52,7 @@ enum class HapticType {
  * without this class needing to know ChatViewModel exists; ChatViewModel registers the callback
  * on itself in its own init since it already holds a reference to this class.
  */
+@Suppress("LargeClass")
 class SettingsViewModel(
     private val daexService: DaexService,
     private val modelManager: ModelManager? = null,
@@ -142,6 +145,9 @@ class SettingsViewModel(
 
     val deviceSpecs: DeviceSpecs? = deviceService?.getDeviceSpecs()
 
+    private var loadJob: Job? = null
+    private var autoloadJob: Job? = null
+
     init {
         viewModelScope.launch {
             preferences?.idleUnloadMinutesFlow?.collectLatest { mins ->
@@ -227,27 +233,7 @@ class SettingsViewModel(
         }
 
         // Autoload last used model if already downloaded
-        viewModelScope.launch {
-            val modelId = preferences?.lastUsedModelIdFlow?.firstOrNull()
-            val backendStr = preferences?.lastUsedBackendFlow?.firstOrNull() ?: "CPU"
-            android.util.Log.d("DaexAutoload", "Autoload check: modelId=$modelId, backend=$backendStr")
-            if (modelId != null) {
-                val model = com.daex.android.domain.ModelBank.find(modelId)
-                val isDownloaded = model?.let { it.isRemote || modelManager?.isModelDownloaded(it) == true } ?: false
-                android.util.Log.d("DaexAutoload", "Model found: ${model?.name}, isDownloaded=$isDownloaded")
-                if (model != null && isDownloaded) {
-                    val savedBackend = try {
-                        BackendType.valueOf(backendStr)
-                    } catch (e: Exception) {
-                        BackendType.CPU
-                    }
-                    _selectedBackend.value = savedBackend
-                    _useGPU.value = (savedBackend == BackendType.GPU)
-                    android.util.Log.d("DaexAutoload", "Triggering autoload for ${model.name} on $savedBackend")
-                    loadModel(model)
-                }
-            }
-        }
+        startAutoloadIfNeeded()
 
         // Reconnect to a generative-model download ModelDownloadService is already running -
         // e.g. started by a previous instance of this ViewModel before the Activity was
@@ -487,7 +473,38 @@ class SettingsViewModel(
         }
     }
 
-    private fun isBusy() = _modelStatus.value == ModelStatus.LOADING || _modelStatus.value == ModelStatus.DOWNLOADING || isChatBusy()
+    private fun isBusy(): Boolean {
+        val statusBusy = _modelStatus.value == ModelStatus.LOADING || _modelStatus.value == ModelStatus.DOWNLOADING
+        return loadJob?.isActive == true || statusBusy || isChatBusy()
+    }
+
+    private fun startAutoloadIfNeeded() {
+        if (isBusy() || autoloadJob?.isActive == true || _modelStatus.value == ModelStatus.READY) return
+        autoloadJob = viewModelScope.launch {
+            val modelId = preferences?.lastUsedModelIdFlow?.firstOrNull()
+            val backendStr = preferences?.lastUsedBackendFlow?.firstOrNull() ?: "CPU"
+            android.util.Log.d("DaexAutoload", "Autoload check: modelId=$modelId, backend=$backendStr")
+            if (modelId != null) {
+                val model = com.daex.android.domain.ModelBank.find(modelId)
+                val isDownloaded = model?.let {
+                    it.isRemote || withContext(Dispatchers.IO) { modelManager?.isModelDownloaded(it) == true }
+                } ?: false
+                android.util.Log.d("DaexAutoload", "Model found: ${model?.name}, isDownloaded=$isDownloaded")
+                val canAutoload = !isBusy() && _modelStatus.value != ModelStatus.READY
+                if (model != null && isDownloaded && canAutoload) {
+                    val savedBackend = try {
+                        BackendType.valueOf(backendStr)
+                    } catch (e: Exception) {
+                        BackendType.CPU
+                    }
+                    _selectedBackend.value = savedBackend
+                    _useGPU.value = (savedBackend == BackendType.GPU)
+                    android.util.Log.d("DaexAutoload", "Triggering autoload for ${model.name} on $savedBackend")
+                    loadModel(model)
+                }
+            }
+        }
+    }
 
     fun checkModelStatus(model: Model) {
         viewModelScope.launch {
@@ -546,14 +563,19 @@ class SettingsViewModel(
             return
         }
         _currentModel.value = model
+        _modelStatus.value = ModelStatus.LOADING
+        _errorMessage.value = null
         if (model.isRemote) {
             loadDesktopModel(model)
             return
         }
-        viewModelScope.launch {
-            if (modelManager == null) return@launch
+        loadJob = viewModelScope.launch {
+            if (modelManager == null) {
+                _modelStatus.value = ModelStatus.NOT_DOWNLOADED
+                return@launch
+            }
 
-            val isDownloaded = modelManager.isModelDownloaded(model)
+            val isDownloaded = withContext(Dispatchers.IO) { modelManager.isModelDownloaded(model) }
             if (!isDownloaded) {
                 if (context == null) {
                     _modelStatus.value = ModelStatus.ERROR
@@ -575,10 +597,8 @@ class SettingsViewModel(
                     return@launch
                 }
                 refreshDownloadedModels()
+                _modelStatus.value = ModelStatus.LOADING
             }
-
-            _modelStatus.value = ModelStatus.LOADING
-            _errorMessage.value = null
 
             try {
                 val modelPath = modelManager.getModelPath(model)
@@ -623,7 +643,7 @@ class SettingsViewModel(
      * desktop can't be reached.
      */
     private fun loadDesktopModel(model: Model) {
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _modelStatus.value = ModelStatus.LOADING
             _errorMessage.value = null
             val address = preferences?.deskAddressFlow?.firstOrNull().orEmpty()
@@ -738,12 +758,13 @@ class SettingsViewModel(
 
     /** Warms the last active local engine if it was unloaded while idle in the background. */
     fun ensureLoaded() {
-        val model = _currentModel.value ?: return
-        if (_modelStatus.value != ModelStatus.NOT_DOWNLOADED) return
-        viewModelScope.launch {
-            if (model.isRemote || modelManager?.isModelDownloaded(model) == true) {
-                loadModel(model)
-            }
+        val inactive = !isBusy() && autoloadJob?.isActive != true && _modelStatus.value == ModelStatus.NOT_DOWNLOADED
+        if (!inactive) return
+        val model = _currentModel.value
+        if (model == null) {
+            startAutoloadIfNeeded()
+        } else {
+            loadModel(model)
         }
     }
 

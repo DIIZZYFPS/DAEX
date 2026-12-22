@@ -17,6 +17,7 @@ object ContextWindow {
     private const val MESSAGE_TOKENS = 8
     private const val AUDIO_TOKENS_PER_SECOND = 25
     private const val AUDIO_BYTES_PER_SECOND = 32_000
+    private const val IMAGE_TOKENS = 280
     private const val SUMMARY_CHARS = 1_200
     private const val ASKED_CHARS = 90
     private const val ANSWERED_CHARS = 140
@@ -31,7 +32,8 @@ object ContextWindow {
     fun tokens(message: Message): Int {
         val audio = message.audioPath
             ?.let { File(it).length() / AUDIO_BYTES_PER_SECOND * AUDIO_TOKENS_PER_SECOND } ?: 0L
-        return MESSAGE_TOKENS + tokens(message.text) + audio.toInt()
+        val image = if (message.imagePath != null) IMAGE_TOKENS else 0
+        return MESSAGE_TOKENS + tokens(message.text) + audio.toInt() + image
     }
 
     fun tokens(messages: List<Message>): Int = messages.sumOf { tokens(it) }
@@ -68,7 +70,11 @@ object ContextWindow {
             when {
                 isSummary(message) -> lines += message.content.removePrefix(COMPACTION_PREFIX).trim().lines()
                 message.role == "user" -> {
-                    val asked = if (message.audioPath != null) "(a voice message)" else message.content
+                    val asked = when {
+                        message.audioPath != null -> "(a voice message)"
+                        message.imagePath != null && message.content.isBlank() -> "(an image)"
+                        else -> message.content
+                    }
                     lines += "- asked: ${clip(asked, ASKED_CHARS)}"
                 }
                 message.role == "model" && message.text.isNotBlank() ->

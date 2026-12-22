@@ -87,11 +87,13 @@ class AppContainer(appContext: Context, boxStore: BoxStore) {
     private var idleUnloadJob: Job? = null
 
     fun setActivityForeground(visible: Boolean) {
+        if (_isActivityForeground.value == visible) return
         _isActivityForeground.value = visible
         updateIdleTimer()
     }
 
     fun setAssistantVisible(visible: Boolean) {
+        if (_isAssistantVisible.value == visible) return
         _isAssistantVisible.value = visible
         updateIdleTimer()
     }

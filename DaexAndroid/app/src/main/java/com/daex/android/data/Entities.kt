@@ -28,6 +28,7 @@ data class MessageEntity(
     var isPinned: Boolean = false,
     var isCompacted: Boolean = false,
     var audioPath: String? = null,
+    var imagePath: String? = null,
     /** The action cards under it, as JSON (ActionCard). */
     var cards: String? = null,
     

@@ -164,6 +164,14 @@ object ToolRegistry {
      */
     fun mayBeAboutThePast(question: String): Boolean = pastCue.containsMatchIn(question)
 
+    private val openAppCue = Regex(
+        "\\b(open|launch|start|switch to|go to|take me to|pull up|bring up|fire up)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** Whether `question` asks to open an app, rather than asking about what is already on screen. */
+    fun asksToOpenApp(question: String): Boolean = openAppCue.containsMatchIn(question)
+
     private val clockCue = Regex(
         "\\b(timers?|alarms?|wake|remind|count ?down|stopwatch|(?:ping|notify|alert|buzz) me)\\b",
         RegexOption.IGNORE_CASE

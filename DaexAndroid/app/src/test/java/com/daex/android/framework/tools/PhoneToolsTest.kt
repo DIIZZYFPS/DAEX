@@ -157,6 +157,22 @@ class PhoneToolsTest {
     }
 
     @Test
+    fun `open_app is only offered when the user asks to open an app`() {
+        listOf(
+            "open Chrome",
+            "launch Spotify",
+            "Switch to Maps",
+            "pull up Slack"
+        ).forEach { assertTrue(it, ToolRegistry.asksToOpenApp(it)) }
+        listOf(
+            "what am I looking at",
+            "what breed is this dog?",
+            "describe this image",
+            "what app is on my screen?"
+        ).forEach { assertFalse(it, ToolRegistry.asksToOpenApp(it)) }
+    }
+
+    @Test
     fun `tonight is in the evening`() {
         assertEquals(LocalTime.of(21, 45), ToolTimes.evening(LocalTime.of(9, 45)))
         assertEquals(LocalTime.of(19, 15), ToolTimes.evening(LocalTime.of(19, 15)))
