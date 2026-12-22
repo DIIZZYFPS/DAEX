@@ -12,106 +12,153 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daex.android.ui.theme.DaexTheme
 
+private const val LOGO_CYCLE_MS = 4200
+private const val LOGO_STAGGER_MS = 280
+private const val LOGO_TIP_FLEX_X = 2.6f
+private const val LOGO_TIP_FLEX_Y = -1.82f
+private const val LOGO_SHIMMER = 0.06f
+
+@Suppress("MagicNumber")
+private val WING_PINIONS = listOf(
+    WingPinion(
+        baseLeft = Offset(15f, 83f),
+        outerElbow = Offset(37f, 39f),
+        tip = Offset(77f, 11f),
+        innerElbow = Offset(43.5f, 42.5f),
+        baseRight = Offset(24f, 83f),
+        alpha = 1.0f,
+        hasIcarusTip = true
+    ),
+    WingPinion(
+        baseLeft = Offset(31f, 83f),
+        outerElbow = Offset(48.5f, 48f),
+        tip = Offset(81f, 25.25f),
+        innerElbow = Offset(54.5f, 51f),
+        baseRight = Offset(39f, 83f),
+        alpha = 0.78f
+    ),
+    WingPinion(
+        baseLeft = Offset(46f, 83f),
+        outerElbow = Offset(59f, 57f),
+        tip = Offset(84.5f, 39.15f),
+        innerElbow = Offset(64.2f, 59.6f),
+        baseRight = Offset(53f, 83f),
+        alpha = 0.54f
+    ),
+    WingPinion(
+        baseLeft = Offset(60f, 83f),
+        outerElbow = Offset(68.5f, 66f),
+        tip = Offset(87.5f, 52.7f),
+        innerElbow = Offset(73f, 68.2f),
+        baseRight = Offset(66f, 83f),
+        alpha = 0.34f
+    )
+)
+
+/**
+ * DAEX's precision-machined 4-blade Icarus mark. Single closed polygon facets keep the signature
+ * geometric knee sharp with zero seam; [ambient] extends only the needle tips along the 35° axis.
+ */
+@Suppress("FunctionNaming", "MagicNumber")
 @Composable
 fun DaexLogo(
     size: Dp = 24.dp,
-    ambient: Boolean = false
+    ambient: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "logo_transition")
-    
-    // Blade data: Paths are simplified for Canvas drawing
-    val blades = listOf(
-        BladeData(
-            body = listOf(Offset(20f, 80f), Offset(40f, 40f), Offset(46f, 40f), Offset(26f, 80f)),
-            tip = listOf(Offset(40f, 40f), Offset(70f, 16f), Offset(72f, 18f), Offset(46f, 40f)),
-            color = DaexTheme.colors.primary
-        ),
-        BladeData(
-            body = listOf(Offset(34f, 80f), Offset(49f, 50f), Offset(55f, 50f), Offset(40f, 80f)),
-            tip = listOf(Offset(49f, 50f), Offset(74f, 30f), Offset(76f, 32f), Offset(55f, 50f)),
-            color = DaexTheme.colors.primary.copy(alpha = 0.7f)
-        ),
-        BladeData(
-            body = listOf(Offset(48f, 80f), Offset(58f, 60f), Offset(64f, 60f), Offset(54f, 80f)),
-            tip = listOf(Offset(58f, 60f), Offset(78f, 44f), Offset(80f, 46f), Offset(64f, 60f)),
-            color = DaexTheme.colors.primary.copy(alpha = 0.4f)
-        ),
-        BladeData(
-            body = listOf(Offset(62f, 80f), Offset(67f, 70f), Offset(73f, 70f), Offset(68f, 80f)),
-            tip = listOf(Offset(67f, 70f), Offset(82f, 58f), Offset(84f, 60f), Offset(73f, 70f)),
-            color = DaexTheme.colors.primary.copy(alpha = 0.2f)
-        )
-    )
+    val colors = DaexTheme.colors
+    val bright = colors.ramp.getOrElse(3) { colors.primary }
+    val tipFlexes = rememberPinionFlexes(ambient)
 
-    val tipOffsets = blades.mapIndexed { index, _ ->
-        if (ambient) {
-            infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = keyframes {
-                        durationMillis = 5000 // Increased to accommodate stagger
-                        val start = index * 300
-                        0f at start
-                        1f at (start + 1000)
-                        1f at (start + 3000)
-                        0f at (start + 4000)
-                        0f at 5000 // End at 0
-                    },
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "tip_offset_$index"
+    Canvas(modifier = modifier.size(size)) {
+        val scale = this.size.minDimension / 100f
+        WING_PINIONS.forEachIndexed { index, pinion ->
+            drawPinion(
+                pinion = pinion,
+                scale = scale,
+                flex = tipFlexes[index].value,
+                primary = colors.primary,
+                bright = bright,
+                icarus = colors.icarus
             )
-        } else {
-            remember { mutableStateOf(0f) }
-        }
-    }
-
-    Canvas(modifier = Modifier.size(size)) {
-        val scale = this.size.width / 100f
-        
-        blades.forEachIndexed { index, blade ->
-            // Draw Body
-            val bodyPath = Path().apply {
-                moveTo(blade.body[0].x * scale, blade.body[0].y * scale)
-                lineTo(blade.body[1].x * scale, blade.body[1].y * scale)
-                lineTo(blade.body[2].x * scale, blade.body[2].y * scale)
-                lineTo(blade.body[3].x * scale, blade.body[3].y * scale)
-                close()
-            }
-            drawPath(bodyPath, blade.color)
-
-            // Draw Tip
-            val tipP = Path().apply {
-                moveTo(blade.tip[0].x * scale, blade.tip[0].y * scale)
-                lineTo(blade.tip[1].x * scale, blade.tip[1].y * scale)
-                lineTo(blade.tip[2].x * scale, blade.tip[2].y * scale)
-                lineTo(blade.tip[3].x * scale, blade.tip[3].y * scale)
-                close()
-            }
-            
-            val translateX = tipOffsets[index].value * 2.5f * scale
-            withTransform({
-                translate(left = translateX)
-            }) {
-                drawPath(tipP, blade.color)
-            }
         }
     }
 }
 
-private data class BladeData(
-    val body: List<Offset>,
-    val tip: List<Offset>,
-    val color: Color
+@Composable
+private fun rememberPinionFlexes(ambient: Boolean): List<State<Float>> {
+    if (!ambient) return remember { WING_PINIONS.map { mutableFloatStateOf(0f) } }
+    val transition = rememberInfiniteTransition(label = "logo_breeze")
+    return WING_PINIONS.mapIndexed { index, _ ->
+        val peakAt = (index * LOGO_STAGGER_MS + LOGO_CYCLE_MS / 2).coerceAtMost(LOGO_CYCLE_MS - 1)
+        val startAt = index * LOGO_STAGGER_MS
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = LOGO_CYCLE_MS
+                    0f at 0 using FastOutSlowInEasing
+                    0f at startAt using FastOutSlowInEasing
+                    1f at peakAt using FastOutSlowInEasing
+                    0f at LOGO_CYCLE_MS
+                },
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "pinion_flex_$index"
+        )
+    }
+}
+
+@Suppress("LongParameterList", "MagicNumber")
+private fun DrawScope.drawPinion(
+    pinion: WingPinion,
+    scale: Float,
+    flex: Float,
+    primary: Color,
+    bright: Color,
+    icarus: Color
+) {
+    val dx = flex * LOGO_TIP_FLEX_X
+    val dy = flex * LOGO_TIP_FLEX_Y
+    val tip = Offset((pinion.tip.x + dx) * scale, (pinion.tip.y + dy) * scale)
+    val path = Path().apply {
+        moveTo(pinion.baseLeft.x * scale, pinion.baseLeft.y * scale)
+        lineTo(pinion.outerElbow.x * scale, pinion.outerElbow.y * scale)
+        lineTo(tip.x, tip.y)
+        lineTo(pinion.innerElbow.x * scale, pinion.innerElbow.y * scale)
+        lineTo(pinion.baseRight.x * scale, pinion.baseRight.y * scale)
+        close()
+    }
+    val alpha = (pinion.alpha * (1f + LOGO_SHIMMER * flex)).coerceIn(0f, 1f)
+    val tipColor = if (pinion.hasIcarusTip) icarus else bright
+    val brush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to primary.copy(alpha = alpha * 0.92f),
+            0.6f to bright.copy(alpha = alpha),
+            1.0f to tipColor.copy(alpha = alpha)
+        ),
+        start = Offset(pinion.baseLeft.x * scale, pinion.baseLeft.y * scale),
+        end = tip
+    )
+    drawPath(path = path, brush = brush)
+}
+
+@Suppress("LongParameterList")
+private data class WingPinion(
+    val baseLeft: Offset,
+    val outerElbow: Offset,
+    val tip: Offset,
+    val innerElbow: Offset,
+    val baseRight: Offset,
+    val alpha: Float,
+    val hasIcarusTip: Boolean = false
 )
 
 /**

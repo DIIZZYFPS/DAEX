@@ -1,53 +1,52 @@
-<svg width="200" height="200" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-  <rect width="100" height="100" fill="#000000" />
-  
-  <g transform="translate(-2, 0)">
-    <!-- Blade 1 (Primary) -->
-    <path fill="#00ffff">
-      <animate attributeName="d" 
+<svg width="200" height="200" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="blade1" x1="15" y1="83" x2="77" y2="11" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D5D1C8" />
+      <stop offset="0.58" stop-color="#F7F4ED" />
+      <stop offset="1" stop-color="#FFCF6E" />
+    </linearGradient>
+    <linearGradient id="blade2" x1="31" y1="83" x2="81" y2="25.25" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B5B0A8" stop-opacity="0.72" />
+      <stop offset="0.7" stop-color="#F0EDE5" stop-opacity="0.86" />
+      <stop offset="1" stop-color="#FFE2A6" stop-opacity="0.90" />
+    </linearGradient>
+  </defs>
+  <g>
+    <path fill="url(#blade1)">
+      <animate attributeName="d"
         values="
-          M 20 80 L 40 40 L 70 16 L 72 18 L 46 40 L 26 80 Z;
-          M 20 80 L 40 40 L 72 18 L 74 20 L 46 40 L 26 80 Z;
-          M 20 80 L 40 40 L 72 18 L 74 20 L 46 40 L 26 80 Z;
-          M 20 80 L 40 40 L 70 16 L 72 18 L 46 40 L 26 80 Z" 
-        keyTimes="0; 0.25; 0.75; 1"
-        dur="4s" repeatCount="indefinite" />
+          M15,83 L37,39 L77,11 L43.5,42.5 L24,83 Z;
+          M15,83 L37,39 L79.6,9.18 L43.5,42.5 L24,83 Z;
+          M15,83 L37,39 L77,11 L43.5,42.5 L24,83 Z"
+        keyTimes="0; 0.5; 1"
+        dur="4.2s" repeatCount="indefinite" />
     </path>
-    
-    <!-- Blade 2 (Mid) -->
-    <path fill="rgba(0,255,255,0.7)">
-      <animate attributeName="d" 
+    <path fill="url(#blade2)">
+      <animate attributeName="d"
         values="
-          M 34 80 L 49 50 L 74 30 L 76 32 L 55 50 L 40 80 Z;
-          M 34 80 L 49 50 L 76 32 L 78 34 L 55 50 L 40 80 Z;
-          M 34 80 L 49 50 L 76 32 L 78 34 L 55 50 L 40 80 Z;
-          M 34 80 L 49 50 L 74 30 L 76 32 L 55 50 L 40 80 Z" 
-        keyTimes="0; 0.25; 0.75; 1"
-        dur="4s" begin="0.3s" repeatCount="indefinite" />
+          M31,83 L48.5,48 L81,25.25 L54.5,51 L39,83 Z;
+          M31,83 L48.5,48 L83.6,23.43 L54.5,51 L39,83 Z;
+          M31,83 L48.5,48 L81,25.25 L54.5,51 L39,83 Z"
+        keyTimes="0; 0.5; 1"
+        dur="4.2s" begin="0.28s" repeatCount="indefinite" />
     </path>
-    
-    <!-- Blade 3 (Short) -->
-    <path fill="rgba(0,255,255,0.4)">
-      <animate attributeName="d" 
+    <path fill="#E2DED6" fill-opacity="0.62">
+      <animate attributeName="d"
         values="
-          M 48 80 L 58 60 L 78 44 L 80 46 L 64 60 L 54 80 Z;
-          M 48 80 L 58 60 L 80 46 L 82 48 L 64 60 L 54 80 Z;
-          M 48 80 L 58 60 L 80 46 L 82 48 L 64 60 L 54 80 Z;
-          M 48 80 L 58 60 L 78 44 L 80 46 L 64 60 L 54 80 Z" 
-        keyTimes="0; 0.25; 0.75; 1"
-        dur="4s" begin="0.6s" repeatCount="indefinite" />
+          M46,83 L59,57 L84.5,39.15 L64.2,59.6 L53,83 Z;
+          M46,83 L59,57 L87.1,37.33 L64.2,59.6 L53,83 Z;
+          M46,83 L59,57 L84.5,39.15 L64.2,59.6 L53,83 Z"
+        keyTimes="0; 0.5; 1"
+        dur="4.2s" begin="0.56s" repeatCount="indefinite" />
     </path>
-    
-    <!-- Blade 4 (Extra Short) -->
-    <path fill="rgba(0,255,255,0.2)">
-      <animate attributeName="d" 
+    <path fill="#C8C4BC" fill-opacity="0.43">
+      <animate attributeName="d"
         values="
-          M 62 80 L 67 70 L 82 58 L 84 60 L 73 70 L 68 80 Z;
-          M 62 80 L 67 70 L 84 60 L 86 62 L 73 70 L 68 80 Z;
-          M 62 80 L 67 70 L 84 60 L 86 62 L 73 70 L 68 80 Z;
-          M 62 80 L 67 70 L 82 58 L 84 60 L 73 70 L 68 80 Z" 
-        keyTimes="0; 0.25; 0.75; 1"
-        dur="4s" begin="0.9s" repeatCount="indefinite" />
+          M60,83 L68.5,66 L87.5,52.7 L73,68.2 L66,83 Z;
+          M60,83 L68.5,66 L90.1,50.88 L73,68.2 L66,83 Z;
+          M60,83 L68.5,66 L87.5,52.7 L73,68.2 L66,83 Z"
+        keyTimes="0; 0.5; 1"
+        dur="4.2s" begin="0.84s" repeatCount="indefinite" />
     </path>
   </g>
 </svg>

@@ -149,7 +149,7 @@ class DeskCompanionService : Service() {
             DeskLink.Off -> "no desktop configured"
         }
         return NotificationCompat.Builder(this, CHANNEL_LINK)
-            .setSmallIcon(R.drawable.ic_notification_download)
+            .setSmallIcon(R.drawable.ic_notification_daex)
             .setContentTitle("DAEX Desk")
             .setContentText(text)
             .setOngoing(true)
@@ -172,7 +172,7 @@ class DeskCompanionService : Service() {
         val denyIntent = decisionIntent(DeskApprovalReceiver.ACTION_DENY, request.id, notifId)
 
         return NotificationCompat.Builder(this, CHANNEL_APPROVALS)
-            .setSmallIcon(R.drawable.ic_notification_download)
+            .setSmallIcon(R.drawable.ic_notification_daex)
             .setContentTitle(title)
             .setContentText(request.summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
@@ -188,7 +188,7 @@ class DeskCompanionService : Service() {
     private fun postFinishedNotification(address: String) {
         val host = address.substringBefore('.').ifBlank { "desktop" }
         val notif = NotificationCompat.Builder(this, CHANNEL_APPROVALS)
-            .setSmallIcon(R.drawable.ic_notification_download)
+            .setSmallIcon(R.drawable.ic_notification_daex)
             .setContentTitle("ICARUS finished on $host")
             .setContentText("Tap to view the result in DAEX Desk")
             .setAutoCancel(true)
