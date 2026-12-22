@@ -17,7 +17,6 @@ private const val SHORT_REPLY = 512
 @Suppress("LongParameterList")
 fun assistantInstructions(
     where: String,
-    isLiveVoiceActive: Boolean,
     hasTools: Boolean,
     customSystemPrompt: String,
     systemContext: String,
@@ -36,12 +35,7 @@ fun assistantInstructions(
                 "Describe or identify attached images directly without calling tools."
         )
     }
-    if (isLiveVoiceActive) {
-        add(
-            "This is a live voice conversation: answer in 1 to 3 friendly spoken sentences, under 60 words, " +
-                "with no lists or formatting."
-        )
-    } else if (hasHistory) {
+    if (hasHistory) {
         add("Earlier messages start with how long ago they were, like '[5m ago]'. Don't start yours that way.")
     }
     if (customSystemPrompt.isNotBlank()) {
@@ -76,16 +70,6 @@ fun documentsBlock(excerpts: List<String>, maxChars: Int = DOCUMENT_CHARS): Stri
     return "<documents>\n${fitting.joinToString("\n---\n")}\n</documents>\n" +
         "Excerpts from the user's documents. Answer from them if they are relevant."
 }
-
-/** Excerpts about this app, for questions about what it can do. */
-fun aboutBlock(excerpts: List<String>): String =
-    if (excerpts.isEmpty()) {
-        ""
-    } else {
-        "<about_daex>\n${excerpts.joinToString(
-            "\n---\n"
-        )}\n</about_daex>\nAnswer questions about yourself from this."
-    }
 
 /** The summary [ContextWindow] made of earlier turns that no longer fit. */
 fun earlierBlock(summary: String?): String {

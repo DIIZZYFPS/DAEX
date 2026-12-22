@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -115,12 +115,15 @@ private fun PhoneChatRow(
             style = DaexTheme.typography.body1.copy(color = if (here) tones.white else tones.body, fontSize = 15.sp)
         )
         DropdownMenu(menu, { menu = false }, Modifier.background(DaexTheme.colors.surface)) {
-            DropdownMenuItem(onClick = {
-                menu = false
-                onDelete()
-            }) {
-                BasicText("delete", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))
-            }
+            DropdownMenuItem(
+                text = {
+                    BasicText("delete", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.error))
+                },
+                onClick = {
+                    menu = false
+                    onDelete()
+                }
+            )
         }
     }
 }

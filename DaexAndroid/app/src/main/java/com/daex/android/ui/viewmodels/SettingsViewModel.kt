@@ -47,10 +47,7 @@ enum class HapticType {
 /**
  * Owns generative-model download/load/backend lifecycle, theme, developer/inference settings,
  * tool toggles, and haptics/aura. The dependency root of the ViewModel split - it has no
- * reference to any of the other four ViewModels. [onModelReadyForFirstTime] is how a
- * chat-history-dependent action (seeding suggested prompts) gets triggered from [loadModel]
- * without this class needing to know ChatViewModel exists; ChatViewModel registers the callback
- * on itself in its own init since it already holds a reference to this class.
+ * reference to any of the other four ViewModels.
  */
 @Suppress("LargeClass")
 class SettingsViewModel(
@@ -60,8 +57,6 @@ class SettingsViewModel(
     private val preferences: DaexPreferences? = null,
     private val context: android.content.Context? = null
 ) : ViewModel() {
-
-    var onModelReadyForFirstTime: (() -> Unit)? = null
 
     // Wired by ChatViewModel in its own init - lets model/backend changes here stay blocked
     // while the shared engine is actively generating/reflecting/vectorizing, without this class
@@ -625,11 +620,6 @@ class SettingsViewModel(
                 _modelStatus.value = ModelStatus.READY
                 android.util.Log.d("DaexAutoload", "Model loaded successfully. Saving configuration to preferences: id=${model.id}, backend=${actualBackend.name}")
                 preferences?.setLastUsedModel(model.id, actualBackend.name)
-
-                // First time this VM has reached READY - let ChatViewModel decide whether to
-                // generate personalized suggestions or seed the cold-start pool. This class has
-                // no reference to chat history, so it defers entirely to the callback.
-                onModelReadyForFirstTime?.invoke()
             } catch (e: Exception) {
                 _modelStatus.value = ModelStatus.ERROR
                 _errorMessage.value = e.message ?: "Failed to load model"
@@ -661,7 +651,6 @@ class SettingsViewModel(
                 _currentModel.value = model.copy(maxContextTokens = daexService.contextBudget ?: model.maxContextTokens)
                 _modelStatus.value = ModelStatus.READY
                 preferences?.setLastUsedModel(model.id, backend.name)
-                onModelReadyForFirstTime?.invoke()
             } catch (e: Exception) {
                 _modelStatus.value = ModelStatus.ERROR
                 _errorMessage.value = e.message ?: "Couldn't reach the desktop model"

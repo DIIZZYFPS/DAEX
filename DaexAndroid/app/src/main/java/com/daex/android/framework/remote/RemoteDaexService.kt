@@ -97,8 +97,6 @@ class RemoteDaexService(
         disabledToolIds: Set<String>,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
-        isLiveVoiceActive: Boolean,
-        conversationId: String?,
         searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult {
@@ -108,7 +106,6 @@ class RemoteDaexService(
         val system = assistantInstructions(
             where = "assistant, running on the user's desktop computer and used from their phone " +
                 "(the tools, memory and documents are the phone's)",
-            isLiveVoiceActive = isLiveVoiceActive,
             hasTools = phoneTools != null,
             customSystemPrompt = customSystemPrompt,
             systemContext = systemContext,
@@ -120,7 +117,7 @@ class RemoteDaexService(
         val model = Measured(
             OpenAiChatModel(http, base, modelName, Sampling(temperature, topP, topK, isReasoningEnabled)) { call = it }
         )
-        val history = messages.dropLast(1).mapNotNull { chatMessage(it, isLiveVoiceActive) }
+        val history = messages.dropLast(1).mapNotNull { chatMessage(it) }
         val question = messages.lastOrNull()?.content.orEmpty().ifBlank { "[voice message]" }
         val result = TurnLoop(model, tools, budget).run(system, history, question, sink)
         sink.close()
@@ -233,13 +230,12 @@ class RemoteDaexService(
         /** An earlier message in the chat format, with the same relative time the on-device engine adds. */
         fun chatMessage(
             message: Message,
-            isLiveVoiceActive: Boolean,
             now: Long = System.currentTimeMillis()
         ): JsonObject? {
             val role = mapOf("user" to "user", "model" to "assistant")[message.role]
             val text = message.text.ifBlank { if (message.audioPath != null) "[voice message]" else "" }
             if (role == null || text.isEmpty()) return null
-            return TurnLoop.message(role, if (isLiveVoiceActive) text else "[${ago(now - message.timestamp)}] $text")
+            return TurnLoop.message(role, "[${ago(now - message.timestamp)}] $text")
         }
     }
 }

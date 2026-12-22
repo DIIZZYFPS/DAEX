@@ -315,8 +315,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 Screen.EXECUTION, Screen.DESK -> {
-                                    val isTalking by audioSessionViewModel.isLiveVoiceActive.collectAsState()
-                                    ChatPlaces(place, goTo, canSwipe = !isTalking) { shown ->
+                                    ChatPlaces(place, goTo, canSwipe = true) { shown ->
                                         when (shown) {
                                             Place.PHONE -> {
                                                 ExecutionScreen(

@@ -209,7 +209,9 @@ internal fun MemoryPage(chatViewModel: ChatViewModel) {
     LaunchedEffect(Unit) { chatViewModel.loadCoreMemory() }
     val tones = DaexTheme.colors.tones
     val dirty = draft != stored
-    PageNote("What ICARUS remembers about you across chats on this phone. Edit freely; changes apply on the next turn.")
+    PageNote(
+        "Notes ICARUS keeps in mind across chats on this phone. Edited only by you; changes apply on the next turn."
+    )
     Group {
         BasicTextField(
             value = draft,

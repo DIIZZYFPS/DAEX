@@ -74,7 +74,7 @@ class AppContainer(appContext: Context, boxStore: BoxStore) {
         ttsViewModel = ttsViewModel,
         cardActions = CardActions(appContext, permissions)
     )
-    val audioSessionViewModel = AudioSessionViewModel(appContext, chatViewModel, ttsViewModel)
+    val audioSessionViewModel = AudioSessionViewModel(appContext, ttsViewModel)
     val deskViewModel = DeskViewModel(preferences = daexPreferences, appContext = appContext)
     val onboardingViewModel = OnboardingViewModel(preferences = daexPreferences)
 

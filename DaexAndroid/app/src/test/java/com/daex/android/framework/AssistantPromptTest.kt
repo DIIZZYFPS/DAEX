@@ -7,8 +7,8 @@ import org.junit.Test
 
 class AssistantPromptTest {
 
-    private fun prompt(hasTools: Boolean = true, voice: Boolean = false, custom: String = "", context: String = "") =
-        assistantInstructions("assistant on this phone", voice, hasTools, custom, context, 1024)
+    private fun prompt(hasTools: Boolean = true, custom: String = "", context: String = "") =
+        assistantInstructions("assistant on this phone", hasTools, custom, context, 1024)
 
     @Test
     fun `tools are only mentioned when there are some`() {
@@ -17,9 +17,7 @@ class AssistantPromptTest {
     }
 
     @Test
-    fun `voice gets its own rules instead of the timestamps'`() {
-        assertTrue(prompt(voice = true).contains("live voice"))
-        assertFalse(prompt(voice = true).contains("[5m ago]"))
+    fun `history timestamp rule is included`() {
         assertTrue(prompt().contains("[5m ago]"))
     }
 

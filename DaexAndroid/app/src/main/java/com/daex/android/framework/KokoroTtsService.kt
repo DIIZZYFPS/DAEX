@@ -82,41 +82,9 @@ class KokoroTtsService(private val context: Context) {
     // so release() could otherwise race a write() still unwinding on the same native object.
     @Volatile private var playbackIdle = CompletableDeferred(Unit)
 
-    // System chimes (session wake/close) are short premade assets played through
-    // SoundPool, which is built for exactly this: low trigger latency, decoded once
-    // at load time. No procedural synthesis involved. Declared here, above init{},
-    // because Kotlin runs property initializers and init blocks in textual order —
-    // loadChimes() (called from init{} below) would otherwise see chimePool as null.
-    private val chimePool = android.media.SoundPool.Builder()
-        .setMaxStreams(2)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-        )
-        .build()
-    @Volatile private var wakeChimeId: Int = 0
-    @Volatile private var closeChimeId: Int = 0
-    // load() returns a sound ID synchronously but decoding happens async on a
-    // background thread; play() on a not-yet-decoded (or failed) sound is a silent
-    // no-op. These track real readiness so we don't drop the very first playback.
-    @Volatile private var wakeChimeReady = false
-    @Volatile private var closeChimeReady = false
-    // Real durations measured from the assets at load time (they're multi-second
-    // files, not the 250ms the old synth produced).
-    @Volatile private var wakeChimeDurationMs = 2500L
-    @Volatile private var closeChimeDurationMs = 3400L
-    // While now < this, the chime is audible on the speaker. The recorder's TTS
-    // gate treats it like TTS playback so it can't false-trigger a speech start —
-    // SoundPool audio is invisible to isSpeaking otherwise.
-    @Volatile var chimeActiveUntilMs = 0L
-        private set
-
     init {
         startSynthesisPipeline()
         startPlaybackPipeline()
-        loadChimes()
     }
 
     fun initTts() {
@@ -441,71 +409,9 @@ class KokoroTtsService(private val context: Context) {
         }
     }
 
-    private fun loadChimes() {
-        try {
-            chimePool.setOnLoadCompleteListener { _, sampleId, status ->
-                if (status != 0) {
-                    android.util.Log.e("KokoroTtsService", "Chime decode failed: sampleId=$sampleId status=$status")
-                    return@setOnLoadCompleteListener
-                }
-                when (sampleId) {
-                    wakeChimeId -> {
-                        wakeChimeReady = true
-                        android.util.Log.i("KokoroTtsService", "Wake chime loaded (id=$sampleId)")
-                    }
-                    closeChimeId -> {
-                        closeChimeReady = true
-                        android.util.Log.i("KokoroTtsService", "Close chime loaded (id=$sampleId)")
-                    }
-                }
-            }
-            wakeChimeId = chimePool.load(context, com.daex.android.R.raw.chime_wake, 1)
-            closeChimeId = chimePool.load(context, com.daex.android.R.raw.chime_close, 1)
-            wakeChimeDurationMs = measureRawDurationMs(com.daex.android.R.raw.chime_wake, wakeChimeDurationMs)
-            closeChimeDurationMs = measureRawDurationMs(com.daex.android.R.raw.chime_close, closeChimeDurationMs)
-        } catch (e: Exception) {
-            android.util.Log.e("KokoroTtsService", "Failed to load system chimes", e)
-        }
-    }
-
-    private fun measureRawDurationMs(resId: Int, fallbackMs: Long): Long {
-        val retriever = android.media.MediaMetadataRetriever()
-        return try {
-            context.resources.openRawResourceFd(resId).use { afd ->
-                retriever.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            }
-            val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-            durationMs ?: fallbackMs
-        } catch (e: Exception) {
-            android.util.Log.w("KokoroTtsService", "Failed to measure chime duration for res $resId", e)
-            fallbackMs
-        } finally {
-            try { retriever.release() } catch (e: Exception) {}
-        }
-    }
-
-    fun playWakeChime() {
-        if (wakeChimeReady) {
-            chimeActiveUntilMs = System.currentTimeMillis() + wakeChimeDurationMs + 200L
-            chimePool.play(wakeChimeId, 1f, 1f, 1, 0, 1f)
-        } else {
-            android.util.Log.w("KokoroTtsService", "playWakeChime: chime not loaded yet, skipping")
-        }
-    }
-
-    fun playCloseChime() {
-        if (closeChimeReady) {
-            chimeActiveUntilMs = System.currentTimeMillis() + closeChimeDurationMs + 200L
-            chimePool.play(closeChimeId, 1f, 1f, 1, 0, 1f)
-        } else {
-            android.util.Log.w("KokoroTtsService", "playCloseChime: chime not loaded yet, skipping")
-        }
-    }
-
     fun release() {
         releaseTts()
         ttsScope.cancel()
-        chimePool.release()
         awaitPlaybackIdle()
         synchronized(this) {
             try {

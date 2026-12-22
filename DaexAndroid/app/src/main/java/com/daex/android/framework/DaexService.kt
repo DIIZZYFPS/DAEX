@@ -88,8 +88,6 @@ interface DaexService {
         disabledToolIds: Set<String> = emptySet(),
         onStatusUpdate: ((String?) -> Unit)? = null,
         maxTokens: Int = 1024,
-        isLiveVoiceActive: Boolean = false,
-        conversationId: String? = null,
         /** Searches the documents attached to the chat, for a model to call when it needs them. */
         searchDocuments: (suspend (String) -> List<String>)? = null,
         onToken: (String) -> Unit
@@ -127,23 +125,6 @@ class DaexServiceImpl(
     private var modelSupportsSpecDecode = false
     private val engineMutex = Mutex()
 
-    /**
-     * Everything about [conversation] that's baked into it when it is made (instructions, sampler,
-     * channels, tools) and can't be changed on a live one: if any of it differs from the next
-     * turn's, the conversation is made anew.
-     */
-    private data class ConversationSignature(
-        val conversationId: String,
-        val thinking: Boolean,
-        val tools: List<String>,
-        val temperature: Float,
-        val topK: Int,
-        val topP: Float
-    )
-
-    private var conversationSignature: ConversationSignature? = null
-    private var conversationMadeAt = 0L
-
     override val contextBudget: Int? get() = BUDGET.tokens.takeIf { isLoaded }
     override val supportsSpeculativeDecoding: Boolean get() = modelSupportsSpecDecode
 
@@ -158,10 +139,6 @@ class DaexServiceImpl(
         /** Calls to the model in one turn. Phone tasks take one or two. */
         private const val MAX_STEPS = 5
         private const val MAX_TRIES = 4
-
-        /** A live-voice conversation is made anew after this long, since it holds the time. */
-        private const val REUSE_MS = 5 * 60 * 1000L
-        private const val WAV_HEADER_BYTES = 44L
 
         fun querySpeculativeDecodingSupport(modelPath: String): Boolean = runCatching {
             ModelInfo.from(modelPath).use { info ->
@@ -204,7 +181,6 @@ class DaexServiceImpl(
                 modelPath = modelPath,
                 backend = backend,
                 visionBackend = backend,
-                audioBackend = Backend.CPU(), // Audio preprocessor constraint requires CPU
                 maxNumTokens = CONTEXT_TOKENS,
                 maxNumImages = MAX_IMAGES,
                 cacheDir = context.cacheDir.absolutePath,
@@ -272,7 +248,6 @@ class DaexServiceImpl(
             Log.e("DaexService", "Error closing conversation", e)
         } finally {
             conversation = null
-            conversationSignature = null
         }
 
         try {
@@ -322,8 +297,6 @@ class DaexServiceImpl(
         val temperature: Float,
         val topK: Int,
         val topP: Float,
-        val isLiveVoiceActive: Boolean,
-        val conversationId: String?,
         val tools: PhoneToolRunner?
     )
 
@@ -347,8 +320,6 @@ class DaexServiceImpl(
         disabledToolIds: Set<String>,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
-        isLiveVoiceActive: Boolean,
-        conversationId: String?,
         searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult {
@@ -359,7 +330,6 @@ class DaexServiceImpl(
             system = { hasTools ->
                 assistantInstructions(
                     where = "assistant on this phone",
-                    isLiveVoiceActive = isLiveVoiceActive,
                     hasTools = hasTools,
                     customSystemPrompt = customSystemPrompt,
                     systemContext = systemContext,
@@ -370,15 +340,12 @@ class DaexServiceImpl(
             temperature = temperature,
             topK = topK,
             topP = topP,
-            isLiveVoiceActive = isLiveVoiceActive,
-            conversationId = conversationId,
             tools = toolbox.forTurn(
                 isToolCallingEnabled,
                 disabledToolIds,
                 onStatusUpdate,
                 searchDocuments,
-                // A voice message has no text to go by.
-                question = messages.last().takeIf { it.audioPath == null }?.content
+                question = messages.last().content
             )
         )
         val out = ReplyStream(maxTokens, onToken)
@@ -403,18 +370,15 @@ class DaexServiceImpl(
         var rerolled = false
         for (attempt in 1..MAX_TRIES) {
             val tools = turn.tools?.takeIf { useTools }
-            val reused = reusable(turn, tools, thinking)
             try {
-                val active = reused ?: open(turn, history, tools, thinking, seed)
+                val active = open(turn, history, tools, thinking, seed)
                 return converse(active, turn, tools, out, thinking, onlyAct)
             } catch (e: Exception) {
                 val canStartOver = !out.hasStarted && turn.tools?.hasRun != true && attempt < MAX_TRIES
                 if (isCancellation(e) || !canStartOver) throw e
-                Log.w(TAG, "Try $attempt failed (reused=${reused != null}), starting over", e)
+                Log.w(TAG, "Try $attempt failed, starting over", e)
                 closeConversation()
                 when {
-                    // E.g. left unusable by an earlier cancelProcess(): a fresh one will do.
-                    reused != null -> Unit
                     isTooLong(e) && history.isNotEmpty() -> history = history.drop(history.size / 2 + 1)
                     // The model wrote a tool call LiteRT can't read: try other dice, then no tools.
                     isUnreadableCall(e) && !rerolled -> {
@@ -456,8 +420,6 @@ class DaexServiceImpl(
                 // Acted: the tools say what they did, and the model isn't asked to.
                 val replies = results.mapNotNull { it.reply }.distinct()
                 if (replies.isNotEmpty()) out.say(replies.joinToString("\n"))
-                // The model never heard back, so this conversation can't go on from here.
-                conversationSignature = null
                 return true
             }
             outgoing = LiteRtMessage.tool(
@@ -469,7 +431,6 @@ class DaexServiceImpl(
             )
         }
         // Out of steps, or a later call couldn't be read: what the tools found is still worth having.
-        conversationSignature = null
         val found = results.filter { it.card == null }.joinToString("\n") { it.reply ?: it.text }
         if (found.isNotEmpty()) out.say(found)
         return true
@@ -529,22 +490,6 @@ class DaexServiceImpl(
         if (onlyAct && stopped) null else calls
     }
 
-    /** The live-voice conversation from the last turn, if it can simply go on. */
-    private fun reusable(turn: Turn, tools: PhoneToolRunner?, thinking: Boolean): Conversation? {
-        // Only live voice: text chat's instructions change from turn to turn (documents, times).
-        val signature = signature(turn, tools, thinking)
-        return conversation?.takeIf {
-            turn.isLiveVoiceActive && signature != null && signature == conversationSignature && it.isAlive &&
-                System.currentTimeMillis() - conversationMadeAt < REUSE_MS &&
-                it.getTokenCount() + ContextWindow.tokens(turn.question) < BUDGET.tokens
-        }
-    }
-
-    private fun signature(turn: Turn, tools: PhoneToolRunner?, thinking: Boolean) = turn.conversationId?.let {
-        val names = tools?.tools.orEmpty().map { tool -> tool.name }
-        ConversationSignature(it, thinking, names, turn.temperature, turn.topK, turn.topP)
-    }
-
     private fun open(
         turn: Turn,
         history: List<Message>,
@@ -569,8 +514,7 @@ class DaexServiceImpl(
         val config = ConversationConfig(
             systemInstruction = LiteRtContents.of(system),
             initialMessages = fitting.map { message ->
-                val said = message.text
-                val text = if (turn.isLiveVoiceActive) said else "[${ago(now - message.timestamp)}] $said"
+                val text = "[${ago(now - message.timestamp)}] ${message.text}"
                 if (message.role == "model") {
                     LiteRtMessage.model(LiteRtContents.of(text))
                 } else {
@@ -591,8 +535,6 @@ class DaexServiceImpl(
         closeConversation()
         val created = checkNotNull(engine) { "Model not loaded." }.createConversation(config)
         conversation = created
-        conversationSignature = signature(turn, tools, thinking)
-        conversationMadeAt = now
         return created
     }
 
@@ -602,17 +544,8 @@ class DaexServiceImpl(
         override fun execute(paramsJsonString: String) = error("DAEX runs its tools itself")
     }
 
-    @Suppress("ReturnCount", "CyclomaticComplexMethod")
     private fun userMessage(message: Message, text: String): LiteRtMessage {
         val parts = mutableListOf<Content>()
-        message.audioPath?.let { path ->
-            val file = java.io.File(path)
-            if (file.exists() && file.length() > WAV_HEADER_BYTES) {
-                parts += Content.AudioFile(path)
-            } else if (text.isBlank() && message.imagePath.isNullOrBlank()) {
-                return LiteRtMessage.user("[Voice Audio Unavailable]")
-            }
-        }
         message.imagePath?.let { path ->
             val file = java.io.File(path)
             if (file.exists() && file.length() > 0L) {
@@ -621,13 +554,8 @@ class DaexServiceImpl(
             }
         }
         if (parts.isEmpty()) return LiteRtMessage.user(text)
-        val caption = when {
-            message.audioPath != null && message.content.isBlank() && message.imagePath == null -> ""
-            text.isNotBlank() -> text
-            message.imagePath != null -> "Describe this image."
-            else -> ""
-        }
-        if (caption.isNotBlank()) parts += Content.Text(caption)
+        val caption = if (text.isNotBlank()) text else "Describe this image."
+        parts += Content.Text(caption)
         return LiteRtMessage.user(LiteRtContents.of(parts))
     }
 
@@ -638,7 +566,6 @@ class DaexServiceImpl(
             Log.w(TAG, "Error closing conversation", e)
         }
         conversation = null
-        conversationSignature = null
     }
 
     private fun isCancellation(e: Throwable) =

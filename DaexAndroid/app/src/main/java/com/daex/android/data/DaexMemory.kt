@@ -140,6 +140,28 @@ class DaexMemory(
     }
 
     /**
+     * Saves a message to ObjectBox and immediately indexes it for FTS5 search without touching
+     * the embedding model, so chat submission never pays EmbeddingGemma cold-start latency.
+     */
+    suspend fun saveMessageAndIndexFts(conversationId: String, message: Message) {
+        saveMessage(conversationId, message, embedding = null)
+        if (isSearchable(message)) {
+            messageFtsHelper?.indexMessage(conversationId, message.id, message.content)
+        }
+    }
+
+    /** Computes and stores an embedding for an already-saved message off the critical path. */
+    suspend fun embedMessageIfReady(conversationId: String, message: Message) {
+        if (embedder == null || !isSearchable(message)) return
+        try {
+            val vector = embedder.generateEmbedding(message.content, isQuery = false)
+            saveMessage(conversationId, message, vector)
+        } catch (e: Exception) {
+            android.util.Log.w("DaexMemory", "Failed to embed message ${message.id}", e)
+        }
+    }
+
+    /**
      * Like [saveMessage], but also computes and stores an embedding for cross-conversation
      * search (see [searchMessages]) - intended for the *final*, stable save of a message (the
      * user's own message, or a model reply once generation is complete), not intermediate
@@ -347,46 +369,6 @@ class DaexMemory(
     suspend fun deleteAllConversations() = withContext(Dispatchers.IO) {
         conversationBox.removeAll()
         messageBox.removeAll()
-    }
-
-    suspend fun searchSimilarContext(queryVector: FloatArray, maxResults: Int = 5, queryText: String = ""): List<Message> = withContext(Dispatchers.IO) {
-        val count = messageBox.count()
-        android.util.Log.d("DaexMemory", "Searching across $count messages")
-
-        val results = messageBox
-            .query(MessageEntity_.embedding.nearestNeighbors(queryVector, maxResults))
-            .build()
-            .findWithScores()
-        
-        val contextMessages = mutableListOf<MessageEntity>()
-        val seenIds = mutableSetOf<Long>()
-
-        results.forEach { result ->
-            val entity = result.get()
-            
-            // Skip exact duplicate questions to avoid useless self-referencing context
-            val isExactMatch = queryText.isNotBlank() && entity.content.trim().equals(queryText.trim(), ignoreCase = true)
-            
-            if (!isExactMatch && seenIds.add(entity.id)) {
-                contextMessages.add(entity)
-            }
-
-            // CONTEXT EXPANSION:
-            // If the user's current question matched a previous question (even if skipped above), 
-            // the actually useful information is the answer that followed it!
-            // Fetch the very next message in that conversation.
-            val nextMessage = messageBox.query {
-                equal(MessageEntity_.conversationId, entity.conversationId, io.objectbox.query.QueryBuilder.StringOrder.CASE_SENSITIVE)
-                greater(MessageEntity_.id, entity.id)
-                order(MessageEntity_.id)
-            }.findFirst()
-                
-            if (nextMessage != null && seenIds.add(nextMessage.id)) {
-                contextMessages.add(nextMessage)
-            }
-        }
-
-        contextMessages.map { it.toDomain() }
     }
 
     private fun ConversationEntity.toDomain(): Conversation {

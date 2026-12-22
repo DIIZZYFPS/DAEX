@@ -1,7 +1,6 @@
 package com.daex.android.framework
 
 import android.content.Context
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -40,63 +39,5 @@ class DaexCoreMemoryImplTest {
         memory.overwriteMemory("# Core Memory\n\n## User Profile\n- Loves hiking\n")
 
         assertEquals("# Core Memory\n\n## User Profile\n- Loves hiking\n", memory.getMemoryContent())
-    }
-
-    @Test
-    fun `compactMemory persists valid compactor output and reports the newly learned bullets`() = runBlocking {
-        val memory = coreMemory()
-        memory.overwriteMemory(
-            "# Core Memory\n\n## User Profile\n- (No profile details recorded yet)\n"
-        )
-        val daexService = mockk<DaexService>()
-        val compactorOutput = """
-            # Core Memory
-
-            ## User Profile
-            - Works as a nurse
-        """.trimIndent()
-        coEvery { daexService.generateSilent(any(), any()) } returns compactorOutput
-
-        val result = memory.compactMemory(
-            recentMessages = listOf(Message(id = "1", role = "user", content = "I'm a nurse")),
-            daexService = daexService
-        )
-
-        assertEquals(listOf("Works as a nurse"), result.learnedBullets)
-        assertTrue(memory.getMemoryContent().contains("Works as a nurse"))
-    }
-
-    @Test
-    fun `compactMemory does not overwrite when the compactor output is malformed`() = runBlocking {
-        val memory = coreMemory()
-        val original = "# Core Memory\n\n## User Profile\n- Works as a nurse\n"
-        memory.overwriteMemory(original)
-        val daexService = mockk<DaexService>()
-        coEvery { daexService.generateSilent(any(), any()) } returns "Sorry, I can't help with that."
-
-        val result = memory.compactMemory(
-            recentMessages = listOf(Message(id = "1", role = "user", content = "hi")),
-            daexService = daexService
-        )
-
-        assertTrue(result.learnedBullets.isEmpty())
-        assertEquals(original, memory.getMemoryContent())
-    }
-
-    @Test
-    fun `compactMemory recovers gracefully when the engine throws`() = runBlocking {
-        val memory = coreMemory()
-        val original = "# Core Memory\n\n## User Profile\n- Works as a nurse\n"
-        memory.overwriteMemory(original)
-        val daexService = mockk<DaexService>()
-        coEvery { daexService.generateSilent(any(), any()) } throws RuntimeException("engine unavailable")
-
-        val result = memory.compactMemory(
-            recentMessages = listOf(Message(id = "1", role = "user", content = "hi")),
-            daexService = daexService
-        )
-
-        assertTrue(result.learnedBullets.isEmpty())
-        assertEquals(original, memory.getMemoryContent())
     }
 }

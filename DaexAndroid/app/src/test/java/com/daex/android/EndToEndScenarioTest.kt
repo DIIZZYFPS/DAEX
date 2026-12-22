@@ -17,7 +17,6 @@ import com.daex.android.ui.viewmodels.ModelStatus
 import com.daex.android.ui.viewmodels.OnboardingViewModel
 import com.daex.android.ui.viewmodels.SettingsViewModel
 import com.daex.android.ui.viewmodels.TtsViewModel
-import com.daex.android.ui.viewmodels.VoiceState
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -76,8 +75,6 @@ private class FakeDaexService : DaexService {
         disabledToolIds: Set<String>,
         onStatusUpdate: ((String?) -> Unit)?,
         maxTokens: Int,
-        isLiveVoiceActive: Boolean,
-        conversationId: String?,
         searchDocuments: (suspend (String) -> List<String>)?,
         onToken: (String) -> Unit
     ): GenerationResult {
@@ -166,7 +163,6 @@ class EndToEndScenarioTest {
         )
         audioSessionViewModel = AudioSessionViewModel(
             context = null,
-            chatViewModel = chatViewModel,
             ttsViewModel = ttsViewModel
         )
         onboardingViewModel = OnboardingViewModel(onboardingPrefs)
@@ -196,7 +192,7 @@ class EndToEndScenarioTest {
     private val performed = mutableListOf<ActionCard>()
 
     @Test
-    fun `full user journey - onboarding, model load, chat, pin, search, and a live-voice session`() = runBlocking {
+    fun `full user journey - onboarding, model load, chat, pin, and search`() = runBlocking {
         // 1. Onboarding starts incomplete and can be completed.
         assertEquals(false, onboardingViewModel.hasCompletedOnboarding.value)
         onboardingViewModel.completeOnboarding()
@@ -237,20 +233,6 @@ class EndToEndScenarioTest {
         assertEquals(1, searchResults.size)
         assertEquals(modelMsg.id, searchResults[0].message.id)
         assertEquals(chatViewModel.currentConversationId.value, searchResults[0].conversationId)
-
-        // 6. Starting a live-voice session flips AudioSessionViewModel's state and is visible
-        // to ChatViewModel through the callback wiring AudioSessionViewModel registered in its
-        // own init - proof the cross-ViewModel plumbing from the last phase actually works.
-        // TtsViewModel defaults to enabled but, with no real ModelManager behind it in this test,
-        // never reports the Kokoro voice as downloaded - startLiveVoiceSession's own guard
-        // refuses to start a session in that combination (real production behavior, not a test
-        // artifact), so this disables TTS first exactly as a real user without it downloaded
-        // would from Settings.
-        ttsViewModel.setTtsEnabled(false)
-        audioSessionViewModel.startLiveVoiceSession {}
-        assertEquals(VoiceState.LISTENING, audioSessionViewModel.voiceState.value)
-        assertTrue(audioSessionViewModel.isLiveVoiceActive.value)
-        assertTrue(chatViewModel.isLiveVoiceActive())
     }
 
     @Test

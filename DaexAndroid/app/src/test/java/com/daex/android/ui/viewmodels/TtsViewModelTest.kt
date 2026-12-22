@@ -6,7 +6,9 @@ import com.daex.android.framework.Message
 import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -16,13 +18,22 @@ class TtsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `isTtsEnabled defaults to false`() {
+        val viewModel = TtsViewModel()
+        assertFalse(viewModel.isTtsEnabled.value)
+    }
+
+    @Test
     fun `setTtsEnabled updates state and persists`() {
         val prefs = mockk<DaexPreferences>(relaxed = true)
         val viewModel = TtsViewModel(preferences = prefs)
 
-        viewModel.setTtsEnabled(false)
+        viewModel.setTtsEnabled(true)
+        assertTrue(viewModel.isTtsEnabled.value)
+        coVerify(exactly = 1) { prefs.setTtsEnabled(true) }
 
-        assertEquals(false, viewModel.isTtsEnabled.value)
+        viewModel.setTtsEnabled(false)
+        assertFalse(viewModel.isTtsEnabled.value)
         coVerify(exactly = 1) { prefs.setTtsEnabled(false) }
     }
 
@@ -38,22 +49,11 @@ class TtsViewModelTest {
     }
 
     @Test
-    fun `speakMessage is a no-op while a live-voice session is active`() {
-        val viewModel = TtsViewModel()
-        val message = Message(id = "msg-1", role = "model", content = "hello")
-
-        viewModel.speakMessage(message, isLiveVoiceActive = true)
-
-        assertNull(viewModel.speakingMessageId.value)
-    }
-
-    @Test
     fun `speakMessage does not start playback when the voice model isn't downloaded yet`() {
-        // isTtsDownloaded defaults to false with no ModelManager wired up.
         val viewModel = TtsViewModel()
         val message = Message(id = "msg-1", role = "model", content = "hello")
 
-        viewModel.speakMessage(message, isLiveVoiceActive = false)
+        viewModel.speakMessage(message)
 
         assertEquals(false, viewModel.isTtsDownloaded.value)
         assertNull(viewModel.speakingMessageId.value)

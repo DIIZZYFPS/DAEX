@@ -297,7 +297,7 @@ private fun DeskConversationPane(deskViewModel: DeskViewModel, ttsViewModel: Tts
                     message = msg,
                     isSpeaking = speakingId == msg.id,
                     onSpeak = if (msg.role == "model") {
-                        { ttsViewModel.speakMessage(msg, isLiveVoiceActive = false) }
+                        { ttsViewModel.speakMessage(msg) }
                     } else {
                         null
                     },

@@ -20,9 +20,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Owns the Kokoro TTS engine and its download/enablement state, independent of every other
- * ViewModel in the split. [onLiveSpeakingChanged] lets AudioSessionViewModel (which holds a
- * reference to this class) react to speaking-state transitions for the live-voice loop without
- * this class needing to know AudioSessionViewModel exists.
+ * ViewModel in the split. Defaults to off so users opt in before downloading the 351 MB voice.
  */
 class TtsViewModel(
     private val modelManager: ModelManager? = null,
@@ -30,9 +28,7 @@ class TtsViewModel(
     private val context: android.content.Context? = null
 ) : ViewModel() {
 
-    var onLiveSpeakingChanged: ((Boolean) -> Unit)? = null
-
-    private val _isTtsEnabled = MutableStateFlow(true)
+    private val _isTtsEnabled = MutableStateFlow(false)
     val isTtsEnabled: StateFlow<Boolean> = _isTtsEnabled.asStateFlow()
 
     private val _ttsVoiceId = MutableStateFlow(1) // Default to af_bella (1)
@@ -58,7 +54,6 @@ class TtsViewModel(
     private var kokoroTtsService: KokoroTtsService? = null
 
     val isSpeaking: Boolean get() = kokoroTtsService?.isSpeaking == true
-    val chimeActiveUntilMs: Long get() = kokoroTtsService?.chimeActiveUntilMs ?: 0L
 
     init {
         viewModelScope.launch {
@@ -80,7 +75,6 @@ class TtsViewModel(
                 if (!speaking) {
                     _speakingMessageId.value = null
                 }
-                onLiveSpeakingChanged?.invoke(speaking)
             }
         }
 
@@ -102,27 +96,6 @@ class TtsViewModel(
                         refreshTtsDownloadedState()
                     } else {
                         android.util.Log.e("TtsViewModel", "Reconnected TTS download failed: ${status.error}")
-                    }
-                }
-            }
-        }
-
-        // Silent Background Initialization of the Kokoro TTS Model
-        viewModelScope.launch {
-            if (modelManager != null && context != null) {
-                val isDownloaded = modelManager.isKokoroDownloaded()
-                if (!isDownloaded && ModelDownloadState.kokoro.value?.phase != DownloadPhase.DOWNLOADING) {
-                    _isTtsDownloading.value = true
-                    _ttsDownloadProgress.value = 0
-                    val requestId = ModelDownloadService.startKokoroDownload(context)
-                    val status = awaitKokoroDownload(requestId) { percent -> _ttsDownloadProgress.value = percent }
-                    _isTtsDownloading.value = false
-                    if (status.phase == DownloadPhase.COMPLETED) {
-                        _isTtsDownloaded.value = true
-                        _ttsDownloadProgress.value = 100
-                        refreshTtsDownloadedState()
-                    } else {
-                        android.util.Log.e("TtsViewModel", "Background TTS download failed: ${status.error}")
                     }
                 }
             }
@@ -153,6 +126,10 @@ class TtsViewModel(
         viewModelScope.launch {
             preferences?.setTtsEnabled(enabled)
         }
+        val shouldDownload = enabled && !_isTtsDownloaded.value && !_isTtsDownloading.value
+        if (shouldDownload && modelManager != null && context != null) {
+            downloadTtsModel()
+        }
     }
 
     fun setTtsVoiceId(voiceId: Int) {
@@ -162,11 +139,9 @@ class TtsViewModel(
         }
     }
 
-    /** Reads a single past message aloud, independent of live-voice sessions. Tapping the same
-     * message again stops playback; tapping a different one interrupts and switches to it. */
-    fun speakMessage(message: Message, isLiveVoiceActive: Boolean) {
-        if (isLiveVoiceActive) return
-
+    /** Reads a single past message aloud. Tapping the same message again stops playback;
+     * tapping a different one interrupts and switches to it. */
+    fun speakMessage(message: Message) {
         if (!_isTtsDownloaded.value) {
             downloadTtsModel()
             return
@@ -198,14 +173,6 @@ class TtsViewModel(
 
     fun stopPlayback() {
         kokoroTtsService?.stopPlayback()
-    }
-
-    fun playWakeChime() {
-        kokoroTtsService?.playWakeChime()
-    }
-
-    fun playCloseChime() {
-        kokoroTtsService?.playCloseChime()
     }
 
     fun initTts() {

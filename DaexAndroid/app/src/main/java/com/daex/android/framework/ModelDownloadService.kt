@@ -281,7 +281,7 @@ class ModelDownloadService : Service() {
 
     private fun buildNotification(label: String, percent: Int): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_download)
+            .setSmallIcon(R.drawable.ic_notification_daex)
             .setContentTitle("Downloading $label")
             .setContentText("$percent%")
             .setProgress(100, percent, false)

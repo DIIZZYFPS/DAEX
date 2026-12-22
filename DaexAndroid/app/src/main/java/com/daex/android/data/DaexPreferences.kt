@@ -49,10 +49,8 @@ class DaexPreferences(private val context: Context) {
         val MAX_TOKENS = intPreferencesKey("max_tokens")
         val IS_HAPTIC_ENABLED = booleanPreferencesKey("is_haptic_enabled")
         val IS_AURA_ENABLED = booleanPreferencesKey("is_aura_enabled")
-        val SUGGESTED_PROMPTS = stringPreferencesKey("suggested_prompts")
         val IS_TTS_ENABLED = booleanPreferencesKey("is_tts_enabled")
         val TTS_VOICE_ID = intPreferencesKey("tts_voice_id")
-        val ABOUT_DOC_VERSION = intPreferencesKey("about_doc_version")
         val MESSAGE_BACKFILL_DONE = booleanPreferencesKey("message_backfill_done")
         val EMBEDDING_MODEL_ID = stringPreferencesKey("embedding_model_id")
         val LAST_SEEN_VERSION = stringPreferencesKey("last_seen_version")
@@ -63,23 +61,6 @@ class DaexPreferences(private val context: Context) {
         val BACKGROUND_DESK_WATCH = booleanPreferencesKey("background_desk_watch")
         val IDLE_UNLOAD_MINUTES = intPreferencesKey("idle_unload_minutes")
         const val DEFAULT_IDLE_UNLOAD_MINUTES = 10
-
-        // Bundled system document (assets/about_daex.md) used to ground cold-start suggested
-        // prompts in real RAG retrieval instead of a blind, context-less model guess. Bump
-        // ABOUT_DAEX_CONTENT_VERSION whenever the file's content changes, so devices that
-        // already ingested an older version re-ingest instead of silently keeping stale content.
-        const val ABOUT_DAEX_FILENAME = "about_daex.md"
-        const val ABOUT_DAEX_CONTENT_VERSION = 4
-        val COLD_START_QUESTIONS = listOf(
-            "What can you help me with?",
-            "Can you search documents I upload?",
-            "Do you work without an internet connection?",
-            "What tools can you use on my device?",
-            "Can you read your replies aloud?",
-            "Do you remember things between conversations?",
-            "Can I talk to you with my voice instead of typing?",
-            "Is my data private?"
-        )
     }
 
     val lastUsedModelIdFlow: Flow<String?> = context.dataStore.data.map { preferences ->
@@ -170,34 +151,11 @@ class DaexPreferences(private val context: Context) {
     }
 
     val isTtsEnabledFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
-        preferences[IS_TTS_ENABLED] ?: true
+        preferences[IS_TTS_ENABLED] ?: false
     }
 
     val ttsVoiceIdFlow: Flow<Int> = context.dataStore.data.map { preferences ->
         preferences[TTS_VOICE_ID] ?: 1 // Default to af_bella (1)
-    }
-
-    val suggestedPromptsFlow: Flow<List<String>> = context.dataStore.data.map { preferences ->
-        val saved = preferences[SUGGESTED_PROMPTS]
-        if (!saved.isNullOrBlank()) {
-            saved.split("\n").filter { it.isNotBlank() }
-        } else {
-            listOf(
-                "Explain quantum entanglement simply",
-                "Write a haiku about midnight code",
-                "Plan a 3-day trip to Lisbon"
-            )
-        }
-    }
-
-    val aboutDocVersionFlow: Flow<Int> = context.dataStore.data.map { preferences ->
-        preferences[ABOUT_DOC_VERSION] ?: 0
-    }
-
-    suspend fun setAboutDocVersion(version: Int) {
-        context.dataStore.edit { preferences ->
-            preferences[ABOUT_DOC_VERSION] = version
-        }
     }
 
     val messageBackfillDoneFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -370,12 +328,6 @@ class DaexPreferences(private val context: Context) {
     suspend fun setTtsVoiceId(voiceId: Int) {
         context.dataStore.edit { preferences ->
             preferences[TTS_VOICE_ID] = voiceId
-        }
-    }
-
-    suspend fun setSuggestedPrompts(prompts: List<String>) {
-        context.dataStore.edit { preferences ->
-            preferences[SUGGESTED_PROMPTS] = prompts.joinToString("\n")
         }
     }
 

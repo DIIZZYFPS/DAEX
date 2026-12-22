@@ -17,7 +17,6 @@ import com.daex.android.framework.DaexService
 import com.daex.android.framework.GenerationResult
 import com.daex.android.framework.Message
 import com.daex.android.framework.ModelDownloadService
-import com.daex.android.framework.aboutBlock
 import com.daex.android.framework.cards.ActionCard
 import com.daex.android.framework.cards.CardPerformer
 import com.daex.android.framework.cards.Route
@@ -25,18 +24,18 @@ import com.daex.android.framework.documentsBlock
 import com.daex.android.framework.earlierBlock
 import com.daex.android.framework.memoryBlock
 import com.daex.android.ui.components.SYSTEM_LOG_PREFIX
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 // ~30fps: fast enough that throttled streaming text looks continuous, far less often than per-token.
@@ -52,17 +51,11 @@ private const val MIN_HISTORY_TOKENS = 500
 /** For an engine that doesn't say: what fits in a 4,096-token window beside the reply. */
 private const val DEFAULT_BUDGET = 2_816
 
-/** How much of a conversation the background prompts (memory, suggestions) read. */
-private const val CURATION_TOKENS = 1_500
-
 /**
- * Owns messages, conversations, generation, RAG/document context, and memory curation. Depends
- * on [SettingsViewModel] for inference parameters + model lifecycle and on [TtsViewModel] for
- * live-voice sentence speaking - both are constructed before this class, so those are plain
- * constructor references. It does NOT own live-voice session state (that's
- * AudioSessionViewModel, constructed after this class) - [isLiveVoiceActive], [currentVoiceState],
- * [setVoiceState] and [abortLiveVoiceSession] are hooks AudioSessionViewModel wires post-
- * construction so this class can participate in the live-voice loop without a reference back to it.
+ * Owns messages, conversations, generation, RAG/document context, and manual memory notes.
+ * Depends on [SettingsViewModel] for inference parameters + model lifecycle and on [TtsViewModel]
+ * for spoken assistant replies. EmbeddingGemma 2 initializes lazily on first search/upload and
+ * message embeddings run asynchronously after generation starts so quick-launch stays instant.
  */
 @Suppress("LongParameterList")
 class ChatViewModel(
@@ -78,19 +71,11 @@ class ChatViewModel(
     private val cardActions: CardPerformer? = null
 ) : ViewModel() {
 
-    var isLiveVoiceActive: () -> Boolean = { false }
-    var currentVoiceState: () -> VoiceState = { VoiceState.IDLE }
-    var setVoiceState: ((VoiceState) -> Unit)? = null
-    var abortLiveVoiceSession: (() -> Unit)? = null
-
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages.asStateFlow()
 
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
-
-    private val _isReflecting = MutableStateFlow(false)
-    val isReflecting: StateFlow<Boolean> = _isReflecting.asStateFlow()
 
     private val _isVectorizing = MutableStateFlow(false)
     val isVectorizing: StateFlow<Boolean> = _isVectorizing.asStateFlow()
@@ -133,23 +118,11 @@ class ChatViewModel(
     private val _conversationSearchResults = MutableStateFlow<List<Conversation>?>(null)
     val conversationSearchResults: StateFlow<List<Conversation>?> = _conversationSearchResults.asStateFlow()
 
-    private val _suggestedPrompts = MutableStateFlow<List<String>>(
-        listOf(
-            "Explain quantum entanglement simply",
-            "Write a haiku about midnight code",
-            "Plan a 3-day trip to Lisbon"
-        )
-    )
-    val suggestedPrompts: StateFlow<List<String>> = _suggestedPrompts.asStateFlow()
-
     private var searchJob: Job? = null
     private var pendingSubmitJob: Job? = null
     private var generationJob: Job? = null
-    private var curationJob: Job? = null
 
-    // A chunk that finished while the model was still generating; submitted as the
-    // next turn when the current generation completes, instead of being dropped.
-    @Volatile private var pendingAudioPath: String? = null
+    @Volatile private var embedderMigrationChecked = false
 
     /**
      * Extracts <think>/<|think|>/<|channel> blocks from streamed text, returning
@@ -244,90 +217,55 @@ class ChatViewModel(
     }
 
     init {
-        // Lets SettingsViewModel keep blocking model/backend changes while a generation,
-        // memory curation, or file vectorization is in flight, without it needing a reference
-        // back to this class.
-        settingsViewModel.isChatBusy = { _isGenerating.value || _isReflecting.value || _isVectorizing.value }
-
-        // No-op: suggested prompts were removed from the Phone empty state so the model doesn't
-        // burn an extra turn generating prompts on cold start.
-        settingsViewModel.onModelReadyForFirstTime = {}
-
-        viewModelScope.launch {
-            preferences?.suggestedPromptsFlow?.collectLatest { list ->
-                _suggestedPrompts.value = list
-            }
-        }
-
-        // Silent Background Initialization of the Embedding Model. Runs on its own independent
-        // download lane (ModelDownloadState.embedding / ModelManager.downloadEmbeddingModel),
-        // separate from the chat-model generative lane, so it downloads concurrently with a
-        // mandatory first-run chat model download instead of waiting for that slot to free up -
-        // that wait would otherwise defer it past the exact moment cold-start grounding (see
-        // ingestAboutDocIfNeeded) needs it: the user's very first interaction.
-        viewModelScope.launch {
-            if (modelManager != null && daexRag != null && context != null) {
-                val embedModel = ModelBank.embeddingModel
-                val isDownloaded = modelManager.isModelDownloaded(embedModel)
-
-                if (isDownloaded) {
-                    try {
-                        daexRag.initRag()
-                        ingestAboutDocIfNeeded(daexRag)
-                        seedColdStartPromptsIfNeeded()
-                    } catch (e: Exception) {
-                        // Handle potential load failures
-                    }
-                } else if (ModelDownloadState.embedding.value?.phase != DownloadPhase.DOWNLOADING) {
-                    val requestId = ModelDownloadService.startEmbeddingDownload(context)
-                    val status = awaitEmbeddingDownload(requestId) { percent ->
-                        _embeddingDownloadProgress.value = percent
-                    }
-                    _embeddingDownloadProgress.value = null
-                    if (status.phase == DownloadPhase.COMPLETED) {
-                        settingsViewModel.refreshDownloadedModels()
-                        try {
-                            daexRag.initRag()
-                            ingestAboutDocIfNeeded(daexRag)
-                            // Ingestion just completed - if the user is still looking at a
-                            // brand-new, empty conversation, refresh the seeded suggestions so
-                            // grounding is available by the time they act on one.
-                            seedColdStartPromptsIfNeeded()
-                        } catch (e: Exception) {
-                            // Handle potential load failures
-                        }
-                    }
-                }
-
-                // One-time backfill: embed/index messages saved before cross-conversation search
-                // shipped, so old conversations become searchable too, not just new ones.
-                if (daexMemory != null && preferences?.messageBackfillDoneFlow?.first() == false) {
-                    try {
-                        daexMemory.backfillMissingEmbeddings()
-                        preferences.setMessageBackfillDone()
-                    } catch (e: Exception) {
-                        android.util.Log.e("ChatViewModel", "Message embedding backfill failed", e)
-                    }
-                }
-
-                // Re-embed stored vectors when upgrading the embedding model (e.g. BERT -> EmbeddingGemma 2).
-                val currentEmbedId = preferences?.embeddingModelIdFlow?.first()
-                if (modelManager.isModelDownloaded(embedModel) && currentEmbedId != embedModel.id) {
-                    try {
-                        daexRag.reembedAll()
-                        daexMemory?.reembedAll()
-                        preferences?.setEmbeddingModelId(embedModel.id)
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            java.io.File(context.filesDir, "models/bert-embedder-litert.tflite").delete()
-                        }
-                    } catch (e: Exception) {
-                        android.util.Log.e("ChatViewModel", "Embedding model migration failed", e)
-                    }
-                }
-            }
-        }
-
+        // Lets SettingsViewModel keep blocking model/backend changes while a generation or
+        // file vectorization is in flight, without it needing a reference back to this class.
+        settingsViewModel.isChatBusy = { _isGenerating.value || _isVectorizing.value }
         refreshConversations()
+    }
+
+    /** Lazily runs EmbeddingGemma 2 init + one-time backfill/migration off the cold-start path. */
+    private suspend fun ensureEmbedderReadyAndMigrated(): Boolean {
+        val manager = modelManager
+        val rag = daexRag
+        val ctx = context
+        val embedModel = ModelBank.embeddingModel
+        val readyInputs = manager != null && rag != null && ctx != null
+        val downloaded = readyInputs && withContext(Dispatchers.IO) { manager!!.isModelDownloaded(embedModel) }
+        return downloaded && (embedderMigrationChecked || runEmbedderMigration(rag!!, ctx!!, embedModel.id))
+    }
+
+    private suspend fun runEmbedderMigration(rag: DaexRag, ctx: android.content.Context, embedModelId: String): Boolean {
+        embedderMigrationChecked = true
+        return try {
+            rag.initRag()
+            if (daexMemory != null && preferences?.messageBackfillDoneFlow?.first() == false) {
+                daexMemory.backfillMissingEmbeddings()
+                preferences.setMessageBackfillDone()
+            }
+            val currentEmbedId = preferences?.embeddingModelIdFlow?.first()
+            if (currentEmbedId != embedModelId) {
+                rag.reembedAll()
+                daexMemory?.reembedAll()
+                preferences?.setEmbeddingModelId(embedModelId)
+                withContext(Dispatchers.IO) {
+                    java.io.File(ctx.filesDir, "models/bert-embedder-litert.tflite").delete()
+                }
+            }
+            true
+        } catch (e: Exception) {
+            embedderMigrationChecked = false
+            android.util.Log.e("ChatViewModel", "Lazy embedder init/migration failed", e)
+            false
+        }
+    }
+
+    private fun embedInBackground(conversationId: String, message: Message) {
+        if (daexMemory == null || modelManager == null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (ensureEmbedderReadyAndMigrated()) {
+                daexMemory.embedMessageIfReady(conversationId, message)
+            }
+        }
     }
 
     /** Mirrors [SettingsViewModel.awaitGenerativeDownload] for the embedding-model download lane. */
@@ -363,6 +301,7 @@ class ChatViewModel(
         }
         searchJob = viewModelScope.launch {
             delay(250)
+            ensureEmbedderReadyAndMigrated()
             val hits = daexMemory?.searchMessages(query) ?: emptyList()
             val byId = _conversations.value.associateBy { it.id }
             _conversationSearchResults.value = hits
@@ -419,10 +358,6 @@ class ChatViewModel(
             val result = performer.perform(next)
             showCard(shown.id, result)
             saveCard(convId, shown, result)
-            if (result.kind == ActionCard.Kind.CALL && result.state == ActionCard.State.DONE && isLiveVoiceActive()) {
-                // The call needs the microphone.
-                abortLiveVoiceSession?.invoke()
-            }
         }
     }
 
@@ -538,7 +473,8 @@ class ChatViewModel(
         val changed = (replaced + reply).associateBy { it.id }
         _messages.value = _messages.value.map { changed[it.id] ?: it }
         replaced.forEach { daexMemory?.saveMessage(convId, it) }
-        daexMemory?.saveMessageWithEmbedding(convId, reply)
+        daexMemory?.saveMessageAndIndexFts(convId, reply)
+        embedInBackground(convId, reply)
     }
 
     fun attachImageFromUri(uri: android.net.Uri) {
@@ -608,13 +544,7 @@ class ChatViewModel(
 
         pendingSubmitJob = viewModelScope.launch {
             try {
-                // Wait for any in-flight background memory curation to fully stop before starting a
-            // new generation - both drive the same DaexServiceImpl engine/conversation, and a
-            // bare cancel() (without join) only requests cancellation, it doesn't guarantee
-            // curation has actually stopped touching the engine by the time generation starts.
-            curationJob?.cancelAndJoin()
-
-            var convId = _currentConversationId.value
+                var convId = _currentConversationId.value
             if (convId == null) {
                 val modelId = settingsViewModel.currentModel.value?.id ?: ModelBank.generativeModels.first().id
                 convId = daexMemory?.createConversation(modelId, prompt.take(20) + "...")
@@ -658,7 +588,7 @@ class ChatViewModel(
                 updated[lastModelIdx] = modelMsg
                 _messages.value = updated
 
-                daexMemory?.saveMessageWithEmbedding(convId, userMsg)
+                daexMemory?.saveMessageAndIndexFts(convId, userMsg)
                 daexMemory?.saveMessage(convId, modelMsg)
             } else {
                 // Create new message turn
@@ -675,9 +605,11 @@ class ChatViewModel(
 
                 _messages.value = _messages.value + listOf(userMsg, modelMsg)
 
-                daexMemory?.saveMessageWithEmbedding(convId, userMsg)
+                daexMemory?.saveMessageAndIndexFts(convId, userMsg)
                 daexMemory?.saveMessage(convId, modelMsg)
             }
+
+            embedInBackground(convId, userMsg)
 
             _isGenerating.value = true
             _tokenSpeed.value = 0.0
@@ -722,49 +654,6 @@ class ChatViewModel(
                             ttsViewModel.speakLive(spoken)
                         }
                     }
-
-                    // --- DEBUNCED GLOBAL MEMORY CURATION TRIGGER ---
-                    curationJob?.cancel()
-                    curationJob = viewModelScope.launch {
-                        delay(90000) // 90 seconds inactivity
-                        if (daexCoreMemory != null) {
-                            _isReflecting.value = true
-                            val logMsgId = "log_" + System.currentTimeMillis()
-                            var logMsg = Message(
-                                id = logMsgId,
-                                role = "system",
-                                content = "[SYSTEM_LOG]: updating memory..."
-                            )
-                            _messages.value = _messages.value + logMsg
-                            daexMemory?.saveMessage(convId, logMsg)
-
-                            try {
-                                val recentMsgs = ContextWindow.newest(
-                                    daexMemory?.getRecentHistory(convId, limit = 20).orEmpty().filter(::isSaid),
-                                    CURATION_TOKENS
-                                )
-                                val curationResult = daexCoreMemory.compactMemory(recentMsgs, daexService)
-                                logMsg = logMsg.copy(content = if (curationResult.learnedBullets.isNotEmpty()) {
-                                    "[SYSTEM_LOG]: learned: " + curationResult.learnedBullets.joinToString("; ")
-                                } else {
-                                    "[SYSTEM_LOG]: memory checked, nothing new"
-                                })
-                            } catch (e: Exception) {
-                                android.util.Log.e("ChatViewModel", "Memory curation failed", e)
-                                logMsg = logMsg.copy(content = "[SYSTEM_LOG]: could not update memory")
-                            } finally {
-                                val updatedMsgs = _messages.value.toMutableList()
-                                val logIdx = updatedMsgs.indexOfFirst { it.id == logMsgId }
-                                if (logIdx != -1) {
-                                    updatedMsgs[logIdx] = logMsg
-                                    _messages.value = updatedMsgs
-                                }
-                                daexMemory?.saveMessage(convId, logMsg)
-                                _isReflecting.value = false
-                            }
-                        }
-                    }
-
                 } catch (e: Exception) {
                     val isCancellation = e is kotlinx.coroutines.CancellationException ||
                                          e is java.util.concurrent.CancellationException ||
@@ -793,181 +682,6 @@ class ChatViewModel(
         }
     }
 
-    fun submitAudioPrompt(audioPath: String) {
-        if (_isGenerating.value) {
-            android.util.Log.i("ChatViewModel", "submitAudioPrompt: generation in progress — queueing chunk for next turn")
-            pendingAudioPath = audioPath
-            if (isLiveVoiceActive() && currentVoiceState() == VoiceState.PROCESSING) {
-                setVoiceState?.invoke(VoiceState.LISTENING)
-            }
-            return
-        }
-        if (settingsViewModel.modelStatus.value != ModelStatus.READY || !daexService.isLoaded()) {
-            _errorMessage.value = "Model is not loaded yet."
-            // Reset voice states on failure
-            abortLiveVoiceSession?.invoke()
-            return
-        }
-
-        viewModelScope.launch {
-            // See submitPrompt() for why this needs to be a joined cancellation, not fire-and-forget.
-            curationJob?.cancelAndJoin()
-
-            var convId = _currentConversationId.value
-            if (convId == null) {
-                val modelId = settingsViewModel.currentModel.value?.id ?: ModelBank.generativeModels.first().id
-                convId = daexMemory?.createConversation(modelId, "Audio Session")
-                _currentConversationId.value = convId
-                if (convId != null && _attachedFiles.value.isNotEmpty()) {
-                    daexMemory?.updateAttachedFiles(convId, _attachedFiles.value)
-                }
-                refreshConversations()
-            }
-
-            if (convId == null) {
-                abortLiveVoiceSession?.invoke()
-                return@launch
-            }
-
-            val userMsgId = System.currentTimeMillis().toString()
-            val modelMsgId = (System.currentTimeMillis() + 1).toString()
-
-            val userMsg = Message(id = userMsgId, role = "user", content = "[Live Audio]", audioPath = audioPath)
-            val modelMsg = Message(id = modelMsgId, role = "model", content = "")
-
-            _messages.value = _messages.value + listOf(userMsg, modelMsg)
-
-            daexMemory?.saveMessageWithEmbedding(convId, userMsg)
-            daexMemory?.saveMessage(convId, modelMsg)
-
-            _isGenerating.value = true
-            _tokenSpeed.value = 0.0
-            settingsViewModel.triggerHapticFeedback(type = HapticType.START_RESPONSE)
-
-            generationJob = viewModelScope.launch {
-                var lastSpokenIndex = 0
-                try {
-                    val prepared = prepareTurn(convId, modelMsgId, question = null)
-                    val streamingUpdater = StreamingUpdater(modelMsgId)
-                    val rag = daexRag?.takeIf { _attachedFiles.value.isNotEmpty() && it.hasDocuments() }
-
-                    val result = daexService.generateResponse(
-                        messages = prepared.messages,
-                        systemContext = prepared.systemContext,
-                        isReasoningEnabled = if (isLiveVoiceActive()) false else settingsViewModel.isReasoningEnabled.value,
-                        temperature = settingsViewModel.inferenceTemperature.value,
-                        topK = settingsViewModel.inferenceTopK.value,
-                        topP = settingsViewModel.inferenceTopP.value,
-                        customSystemPrompt = settingsViewModel.customSystemPrompt.value,
-                        isToolCallingEnabled = settingsViewModel.isToolCallingEnabled.value,
-                        disabledToolIds = settingsViewModel.disabledToolIds.value,
-                        onStatusUpdate = { status -> showStatus(convId, modelMsgId, status, keeps = false) },
-                        maxTokens = settingsViewModel.maxTokens.value,
-                        isLiveVoiceActive = isLiveVoiceActive(),
-                        conversationId = convId,
-                        searchDocuments = rag?.let(::documentSearch)
-                    ) { token ->
-                        if (!isActive) return@generateResponse
-                        val didUpdate = streamingUpdater.onToken(token)
-                        if (didUpdate && isLiveVoiceActive() && ttsViewModel.isTtsEnabled.value) {
-                            val currentText = streamingUpdater.lastActual
-                            if (currentText.length > lastSpokenIndex) {
-                                val searchSubstring = currentText.substring(lastSpokenIndex)
-                                // Split only on punctuation followed by whitespace so
-                                // decimals ("3.14") and abbreviations ("Dr. Smith")
-                                // don't become TTS fragments. The end-of-stream
-                                // remainder is flushed after generation completes.
-                                var splitIndex = -1
-                                for (i in searchSubstring.indices) {
-                                    val c = searchSubstring[i]
-                                    if (c == '\n') {
-                                        splitIndex = i
-                                        break
-                                    }
-                                    if ((c == '.' || c == '?' || c == '!') &&
-                                        searchSubstring.getOrNull(i + 1)?.isWhitespace() == true
-                                    ) {
-                                        splitIndex = i
-                                        break
-                                    }
-                                }
-                                if (splitIndex != -1) {
-                                    val sentence = searchSubstring.substring(0, splitIndex + 1).trim()
-                                    if (sentence.isNotEmpty()) {
-                                        ttsViewModel.speakLive(sentence)
-                                    }
-                                    lastSpokenIndex += splitIndex + 1
-                                }
-                            }
-                        }
-                    }
-
-                    streamingUpdater.finalFlush()
-
-                    if (isLiveVoiceActive() && ttsViewModel.isTtsEnabled.value) {
-                        val currentText = streamingUpdater.lastActual
-                        if (currentText.length > lastSpokenIndex) {
-                            val remaining = currentText.substring(lastSpokenIndex).trim()
-                            if (remaining.isNotEmpty()) {
-                                ttsViewModel.speakLive(remaining)
-                            }
-                        }
-                        result.cards.filter { it.canAct }.forEach { ttsViewModel.speakLive(it.question) }
-                    }
-
-                    _tokenSpeed.value = result.tokensPerSecond
-                    settingsViewModel.triggerHapticFeedback(type = HapticType.SUCCESS_COMPLETION)
-
-                    finishReply(convId, modelMsgId, result)
-                } catch (e: Exception) {
-                    val isCancellation = e is kotlinx.coroutines.CancellationException ||
-                                         e is java.util.concurrent.CancellationException ||
-                                         e.message?.contains("cancel", ignoreCase = true) == true
-
-                    val updated = _messages.value.toMutableList()
-                    val idx = updated.indexOfFirst { it.id == modelMsgId }
-                    if (idx != -1) {
-                        val messageToAppend = if (isCancellation) {
-                            "\n\n[Generation stopped by user]"
-                        } else {
-                            "\n[Error: ${e.message ?: "Generation failed"}]"
-                        }
-                        val errorContent = updated[idx].content + messageToAppend
-                        updated[idx] = updated[idx].copy(content = errorContent)
-                        _messages.value = updated
-                        daexMemory?.saveMessage(convId, updated[idx])
-                    }
-                } finally {
-                    _isGenerating.value = false
-                    if (!isLiveVoiceActive()) {
-                        setVoiceState?.invoke(VoiceState.IDLE)
-                    } else {
-                        setVoiceState?.invoke(VoiceState.LISTENING)
-                    }
-                    refreshConversations()
-
-                    // A chunk finished while this generation was running — submit it
-                    // now as the next turn so the user's speech isn't dropped.
-                    val queued = pendingAudioPath
-                    pendingAudioPath = null
-                    if (queued != null && isLiveVoiceActive()) {
-                        val queuedFile = java.io.File(queued)
-                        if (queuedFile.exists() && queuedFile.length() > 44) {
-                            android.util.Log.i("ChatViewModel", "Submitting queued audio chunk from during-generation speech")
-                            submitAudioPrompt(queued)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /** Drops any chunk queued during an in-flight generation - used when a live-voice session
-     * is torn down before that generation finishes. */
-    fun clearPendingAudio() {
-        pendingAudioPath = null
-    }
-
     fun cancelGeneration() {
         val pending = pendingSubmitJob
         pendingSubmitJob = null
@@ -978,7 +692,7 @@ class ChatViewModel(
         ttsViewModel.stopPlayback()
         // Do NOT set _isGenerating.value = false here when a job exists: cancel()
         // only requests cancellation, it doesn't wait for the coroutine to unwind.
-        // submitPrompt/submitAudioPrompt gate new generations on _isGenerating, so
+        // submitPrompt gates new generations on _isGenerating, so
         // clearing it early lets a new generation start into the same underlying
         // conversation before the cancelled job's own finally block (which also
         // resubmits any queued audio chunk) has actually finished. Only that job's
@@ -1031,6 +745,24 @@ class ChatViewModel(
         }
     }
 
+    private suspend fun ensureEmbeddingModelForUpload() {
+        val ctx = context
+        val manager = modelManager
+        if (ctx == null || manager == null || daexRag == null) return
+        val hasEmbed = withContext(Dispatchers.IO) { manager.isModelDownloaded(ModelBank.embeddingModel) }
+        if (!hasEmbed && ModelDownloadState.embedding.value?.phase != DownloadPhase.DOWNLOADING) {
+            val requestId = ModelDownloadService.startEmbeddingDownload(ctx)
+            val status = awaitEmbeddingDownload(requestId) { percent ->
+                _embeddingDownloadProgress.value = percent
+            }
+            _embeddingDownloadProgress.value = null
+            if (status.phase == DownloadPhase.COMPLETED) {
+                settingsViewModel.refreshDownloadedModels()
+            }
+        }
+        ensureEmbedderReadyAndMigrated()
+    }
+
     fun uploadFile(uri: android.net.Uri, fileName: String) {
         viewModelScope.launch {
             _isVectorizing.value = true
@@ -1060,6 +792,7 @@ class ChatViewModel(
                     }
                 }
 
+                ensureEmbeddingModelForUpload()
                 if (textContent.isNotBlank()) {
                     daexRag?.ingestFile(fileName, textContent) { current, total ->
                         _indexingProgress.value = current to total
@@ -1152,62 +885,18 @@ class ChatViewModel(
         }
     }
 
-    /**
-     * Ingests the bundled about-DAEX reference doc (assets/about_daex.md) through the real RAG
-     * pipeline, tagged as a system document, exactly once. This grounds cold-start suggested
-     * prompts (see [seedColdStartPromptsIfNeeded]) in real retrieval instead of a blind guess.
-     */
-    private suspend fun ingestAboutDocIfNeeded(rag: DaexRag) {
-        val ctx = context ?: return
-        val currentVersion = preferences?.aboutDocVersionFlow?.first() ?: 0
-        if (currentVersion >= DaexPreferences.ABOUT_DAEX_CONTENT_VERSION) return
-        try {
-            // Unconditional and safe even if nothing exists yet - clears any chunks ingested
-            // under an older content version (or, on devices that ingested before this
-            // versioning existed, under the flag it replaced) so stale and fresh content don't
-            // both show up in retrieval side by side.
-            rag.deleteFileByName(DaexPreferences.ABOUT_DAEX_FILENAME)
-            val content = ctx.assets.open(DaexPreferences.ABOUT_DAEX_FILENAME).bufferedReader().use { it.readText() }
-            rag.ingestFile(DaexPreferences.ABOUT_DAEX_FILENAME, content, isSystem = true)
-            preferences?.setAboutDocVersion(DaexPreferences.ABOUT_DAEX_CONTENT_VERSION)
-        } catch (e: Exception) {
-            android.util.Log.e("ChatViewModel", "Failed to ingest bundled about-DAEX document", e)
-        }
-    }
-
-    /**
-     * On a true cold start (no conversations exist anywhere yet), seeds the suggested-prompts
-     * pool from a fixed set of questions about DAEX's own capabilities rather than the generic
-     * fallback strings or a blind, context-less generateSuggestedPrompts() call.
-     */
-    private fun seedColdStartPromptsIfNeeded() {
-        if (_conversations.value.isNotEmpty()) return
-        val picks = DaexPreferences.COLD_START_QUESTIONS.shuffled().take(3)
-        viewModelScope.launch {
-            preferences?.setSuggestedPrompts(picks)
-        }
-    }
-
     /** What the engine is given for one turn. */
     private class TurnContext(val messages: List<Message>, val systemContext: String)
 
     /**
      * Gathers a turn: the conversation so far, shortened if it no longer fits the engine's window,
-     * and the memory, documents and summary that go with it. `question` is the text to look
-     * documents up with; a voice message has none, so the model searches them itself.
+     * and the memory, documents and summary that go with it.
      */
-    private suspend fun prepareTurn(convId: String, modelMsgId: String, question: String?): TurnContext {
+    private suspend fun prepareTurn(convId: String, modelMsgId: String, question: String): TurnContext {
         val blocks = mutableListOf(memoryBlock(daexCoreMemory?.getMemoryContent().orEmpty()))
         val stored = daexMemory?.getRecentHistory(convId).orEmpty()
             .filter { it.id != modelMsgId && it.role != "system" && !it.isCompacted }
-        if (question != null) {
-            blocks += documentsBlock(excerpts(question, _attachedFiles.value))
-            // The about document is hidden from the user's list, so the starter questions about
-            // DAEX itself have to ask for it.
-            if (stored.size <= 1 && question.trim() in DaexPreferences.COLD_START_QUESTIONS) {
-                blocks += aboutBlock(excerpts(question, listOf(DaexPreferences.ABOUT_DAEX_FILENAME)))
-            }
-        }
+        blocks += documentsBlock(excerpts(question, _attachedFiles.value))
         val window = daexService.contextBudget?.takeIf { it > 0 } ?: DEFAULT_BUDGET
         val fixed = blocks.sumOf { ContextWindow.tokens(it) } +
             if (settingsViewModel.isToolCallingEnabled.value) TOOLS_TOKENS else PROMPT_TOKENS
@@ -1216,13 +905,10 @@ class ChatViewModel(
         return TurnContext(messages, blocks.filter { it.isNotEmpty() }.joinToString("\n\n"))
     }
 
-    private fun documentSearch(rag: DaexRag): suspend (String) -> List<String> = { query ->
-        rag.queryDocuments(query = query, activeFileNames = _attachedFiles.value)
-    }
-
     private suspend fun excerpts(question: String, files: List<String>): List<String> {
         val rag = daexRag?.takeIf { files.isNotEmpty() && it.hasDocuments() } ?: return emptyList()
         return try {
+            ensureEmbedderReadyAndMigrated()
             rag.queryDocuments(query = question, activeFileNames = files)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1254,66 +940,5 @@ class ChatViewModel(
         daexMemory?.saveMessage(convId, summaryMessage)
         replaced.forEach { daexMemory?.saveMessage(convId, it.copy(isCompacted = true)) }
         return compaction.kept to summary
-    }
-
-    /** Something the user or the assistant said, not a work line or a summary. */
-    private fun isSaid(message: Message) =
-        (message.role == "user" || message.role == "model") && !ContextWindow.isSummary(message)
-
-    fun generateSuggestedPrompts() {
-        if (daexMemory == null || preferences == null) return
-        viewModelScope.launch {
-            if (!daexService.isLoaded() || _isGenerating.value) return@launch
-
-            try {
-                android.util.Log.d("ChatSuggestions", "thinking of suggestions")
-
-                val convId = _currentConversationId.value ?: _conversations.value.firstOrNull()?.id
-                val recentHistory = if (convId != null) {
-                    val recent = daexMemory.getRecentHistory(convId, limit = 15)
-                    ContextWindow.newest(recent.filter(::isSaid), CURATION_TOKENS)
-                } else {
-                    emptyList()
-                }
-
-                val historyBlock = if (recentHistory.isNotEmpty()) {
-                    recentHistory.joinToString("\n") { "${it.role}: ${it.text}" }
-                } else {
-                    "(No recent conversation history)"
-                }
-
-                val systemPrompt = """
-                    You are a helpful assistant. Based on the following recent conversation history, suggest 3 short, personalized starter prompts (under 10 words each) the user is likely to ask next to continue or start a related topic.
-                    The suggestions must be actual chat messages, questions, or commands that a user would type, NOT task categories (e.g., say "Write a Python script for..." instead of "Python coding").
-
-                    RECENT CONVERSATION HISTORY:
-                    $historyBlock
-
-                    Output exactly three suggestions in the following format and nothing else. Do not add any preamble, conversational text, or explanation.
-
-                    PROMPT 1: <suggested prompt 1>
-                    PROMPT 2: <suggested prompt 2>
-                    PROMPT 3: <suggested prompt 3>
-                """.trimIndent()
-
-                val result = daexService.generateSilent(systemPrompt, maxTokens = 256).trim()
-                android.util.Log.d("ChatSuggestions", "Generated suggestions output: $result")
-
-                val parsed = result.lines()
-                    .filter { it.contains("PROMPT ") && it.contains(":") }
-                    .map { it.substringAfter(":").trim().removeSurrounding("\"").removeSurrounding("'") }
-                    .filter { it.isNotBlank() }
-                    .take(3)
-
-                if (parsed.size == 3) {
-                    preferences.setSuggestedPrompts(parsed)
-                    android.util.Log.d("ChatSuggestions", "Successfully saved 3 dynamic suggestions: $parsed")
-                } else {
-                    android.util.Log.w("ChatSuggestions", "Failed to parse 3 suggestions. Parsed: $parsed")
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("ChatSuggestions", "Failed to generate suggestions", e)
-            }
-        }
     }
 }

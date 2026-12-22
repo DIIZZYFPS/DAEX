@@ -111,14 +111,14 @@ class OpenAiChatModelTest {
 
         val now = 10_000_000L
         val earlier = Message("1", "user", "hello", timestamp = now - 5 * 60_000)
-        val user = RemoteDaexService.chatMessage(earlier, false, now)!!
+        val user = RemoteDaexService.chatMessage(earlier, now)!!
         assertEquals("user", user.get("role").asString)
         assertEquals("[5m ago] hello", user.get("content").asString)
-        val model = RemoteDaexService.chatMessage(Message("2", "model", "hi", timestamp = now), true, now)!!
+        val model = RemoteDaexService.chatMessage(Message("2", "model", "hi", timestamp = now), now)!!
         assertEquals("assistant", model.get("role").asString)
-        assertEquals("hi", model.get("content").asString)
+        assertEquals("[just now] hi", model.get("content").asString)
         val log = Message("3", "system", "[SYSTEM_LOG]: x", timestamp = now)
-        assertNull(RemoteDaexService.chatMessage(log, false, now))
+        assertNull(RemoteDaexService.chatMessage(log, now))
     }
 
     @Test

@@ -133,8 +133,6 @@ class ChatViewModelTest {
                 disabledToolIds = any(),
                 onStatusUpdate = any(),
                 maxTokens = any(),
-                isLiveVoiceActive = any(),
-                conversationId = any(),
                 searchDocuments = any(),
                 onToken = any()
             )
