@@ -116,15 +116,4 @@ class DaexMessageFtsHelper(private val context: Context) {
 
         return@withLock results
     }
-
-    suspend fun hasAnyIndexed(): Boolean = mutex.withLock {
-        try {
-            val conn = getOrOpenConnection()
-            conn.prepare("SELECT COUNT(*) FROM $TABLE_FTS LIMIT 1").use { stmt ->
-                if (stmt.step()) stmt.getLong(0) > 0 else false
-            }
-        } catch (e: Exception) {
-            false
-        }
-    }
 }

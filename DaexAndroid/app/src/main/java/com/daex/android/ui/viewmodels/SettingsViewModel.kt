@@ -78,9 +78,6 @@ class SettingsViewModel(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    private val _useGPU = MutableStateFlow(false)
-    val useGPU: StateFlow<Boolean> = _useGPU.asStateFlow()
-
     private val _selectedBackend = MutableStateFlow(BackendType.CPU)
     val selectedBackend: StateFlow<BackendType> = _selectedBackend.asStateFlow()
 
@@ -412,7 +409,15 @@ class SettingsViewModel(
         if (_isHapticEnabled.value || force) {
             val targetContext = context ?: this.context ?: return
             try {
-                val vibrator = targetContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                val vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val manager = targetContext.getSystemService(
+                        android.content.Context.VIBRATOR_MANAGER_SERVICE
+                    ) as? android.os.VibratorManager
+                    manager?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    targetContext.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                }
                 if (vibrator != null && vibrator.hasVibrator()) {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                         val effect = when (type) {
@@ -435,7 +440,7 @@ class SettingsViewModel(
                                 }
                             }
                             HapticType.SUCCESS_COMPLETION -> {
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                                     try {
                                         VibrationEffect.startComposition()
                                             .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.8f)
@@ -493,30 +498,9 @@ class SettingsViewModel(
                         BackendType.CPU
                     }
                     _selectedBackend.value = savedBackend
-                    _useGPU.value = (savedBackend == BackendType.GPU)
                     android.util.Log.d("DaexAutoload", "Triggering autoload for ${model.name} on $savedBackend")
                     loadModel(model)
                 }
-            }
-        }
-    }
-
-    fun checkModelStatus(model: Model) {
-        viewModelScope.launch {
-            if (modelManager == null) return@launch
-            try {
-                val isDownloaded = modelManager.isModelDownloaded(model)
-                if (isDownloaded) {
-                    if (daexService.isLoaded()) {
-                        _modelStatus.value = ModelStatus.READY
-                    } else {
-                        _modelStatus.value = ModelStatus.NOT_DOWNLOADED
-                    }
-                } else {
-                    _modelStatus.value = ModelStatus.NOT_DOWNLOADED
-                }
-            } catch (e: Exception) {
-                _modelStatus.value = ModelStatus.NOT_DOWNLOADED
             }
         }
     }
@@ -658,13 +642,6 @@ class SettingsViewModel(
         }
     }
 
-    fun unloadModel() {
-        viewModelScope.launch {
-            daexService.releaseContext()
-            _modelStatus.value = ModelStatus.NOT_DOWNLOADED
-        }
-    }
-
     fun deleteModel(model: Model) {
         if (isBusy()) {
             _errorMessage.value = "Cannot delete models while the engine is busy."
@@ -686,15 +663,6 @@ class SettingsViewModel(
         }
     }
 
-    fun toggleGPU(model: Model? = null) {
-        if (isBusy()) {
-            _errorMessage.value = "Cannot change backend while the engine is busy."
-            return
-        }
-        val nextBackend = if (_selectedBackend.value == BackendType.CPU) BackendType.GPU else BackendType.CPU
-        setBackend(nextBackend, model)
-    }
-
     fun setBackend(backend: BackendType, model: Model? = null) {
         if (isBusy()) {
             _errorMessage.value = "Cannot change backend while the engine is busy."
@@ -707,7 +675,6 @@ class SettingsViewModel(
         }
 
         _selectedBackend.value = backend
-        _useGPU.value = (backend == BackendType.GPU)
         if (targetModel == null) {
             _hardwareState.value = backend.name
             return

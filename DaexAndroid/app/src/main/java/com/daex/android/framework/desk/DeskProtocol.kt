@@ -209,9 +209,10 @@ data class DeskAddress(val host: String, val port: Int) {
             val split = if (text.startsWith("[")) text.indexOf("]:") + 1 else text.lastIndexOf(':')
             val hasPort = split > 0 && (text.startsWith("[") || text.count { it == ':' } == 1)
             val port = if (hasPort) text.substring(split + 1).toIntOrNull() else DeskProtocol.PORT
+            val validPort = port ?: return null
             val host = (if (hasPort) text.substring(0, split) else text).removePrefix("[").removeSuffix("]")
-            val valid = port != null && port in 1..MAX_PORT && host.isNotEmpty() && host.none { it.isWhitespace() }
-            return if (valid) DeskAddress(host, port!!) else null
+            val valid = validPort in 1..MAX_PORT && host.isNotEmpty() && host.none { it.isWhitespace() }
+            return if (valid) DeskAddress(host, validPort) else null
         }
     }
 }

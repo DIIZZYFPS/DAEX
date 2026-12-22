@@ -121,7 +121,7 @@ class DeskConversation {
         val mine = ref != null && event.string("connection") == connection && ref in waitingRefs
         running += turn
         val local = if (mine) items.indexOfFirst { it.key == "ref:$ref" } else -1
-        if (mine) waitingRefs -= ref!!
+        if (mine) waitingRefs -= ref
         val item = Item("q:$turn", Kind.QUESTION, text, turn, mine, speaker = askedBy(event, ref))
         if (local >= 0) items[local] = item else items += item
     }

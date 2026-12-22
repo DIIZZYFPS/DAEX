@@ -78,13 +78,15 @@ class DeskDiscovery(context: Context) {
 
     fun stop() {
         val manager = nsd
-        listener?.let { active ->
-            runCatching { manager?.stopServiceDiscovery(active) }
+        if (manager != null) {
+            listener?.let { active ->
+                runCatching { manager.stopServiceDiscovery(active) }.getOrElse {}
+            }
         }
         listener = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && manager != null) {
             infoCallbacks.values.forEach { cb ->
-                runCatching { manager.unregisterServiceInfoCallback(cb as NsdManager.ServiceInfoCallback) }
+                runCatching { manager.unregisterServiceInfoCallback(cb as NsdManager.ServiceInfoCallback) }.getOrElse {}
             }
         }
         infoCallbacks.clear()
@@ -128,7 +130,7 @@ class DeskDiscovery(context: Context) {
                         }
                     }
                 )
-            }
+            }.getOrElse {}
         }
     }
 
@@ -158,13 +160,13 @@ class DeskDiscovery(context: Context) {
                 acquire()
             }
             multicastLock = lock
-        }
+        }.getOrElse {}
     }
 
     private fun releaseMulticastLock() {
         runCatching {
             if (multicastLock?.isHeld == true) multicastLock?.release()
-        }
+        }.getOrElse {}
         multicastLock = null
     }
 

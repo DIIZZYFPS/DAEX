@@ -61,17 +61,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `toggleGPU is blocked while chat is busy`() {
-        val (viewModel, _) = viewModel()
-        viewModel.isChatBusy = { true }
-
-        viewModel.toggleGPU()
-
-        assertEquals(BackendType.CPU, viewModel.selectedBackend.value)
-        assertEquals("Cannot change backend while the engine is busy.", viewModel.errorMessage.value)
-    }
-
-    @Test
     fun `loadModel is blocked while chat is busy`() {
         val (viewModel, _) = viewModel()
         viewModel.isChatBusy = { true }

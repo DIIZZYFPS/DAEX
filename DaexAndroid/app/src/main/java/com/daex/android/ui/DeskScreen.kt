@@ -275,6 +275,7 @@ private fun DeskConversationPane(deskViewModel: DeskViewModel, ttsViewModel: Tts
     val speakingId by ttsViewModel.speakingMessageId.collectAsState()
     val rows = remember(messages) { grouped(messages) }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = rows.size)
+    @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val tick = com.daex.android.ui.components.LocalTick.current
     StickToEnd(listState, session)

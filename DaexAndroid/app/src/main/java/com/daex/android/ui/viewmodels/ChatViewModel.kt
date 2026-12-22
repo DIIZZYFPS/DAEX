@@ -229,9 +229,9 @@ class ChatViewModel(
         val rag = daexRag
         val ctx = context
         val embedModel = ModelBank.embeddingModel
-        val readyInputs = manager != null && rag != null && ctx != null
-        val downloaded = readyInputs && withContext(Dispatchers.IO) { manager!!.isModelDownloaded(embedModel) }
-        return downloaded && (embedderMigrationChecked || runEmbedderMigration(rag!!, ctx!!, embedModel.id))
+        if (manager == null || rag == null || ctx == null) return false
+        val downloaded = withContext(Dispatchers.IO) { manager.isModelDownloaded(embedModel) }
+        return downloaded && (embedderMigrationChecked || runEmbedderMigration(rag, ctx, embedModel.id))
     }
 
     private suspend fun runEmbedderMigration(rag: DaexRag, ctx: android.content.Context, embedModelId: String): Boolean {

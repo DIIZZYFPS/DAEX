@@ -119,7 +119,6 @@ class DeskCompanionService : Service() {
     }
 
     private fun createChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val ongoing = NotificationChannel(
             CHANNEL_LINK,
             "DAEX Desk link",

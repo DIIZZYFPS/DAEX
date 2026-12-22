@@ -323,7 +323,6 @@ class MainActivity : ComponentActivity() {
                                                     audioSessionViewModel = audioSessionViewModel,
                                                     ttsViewModel = ttsViewModel,
                                                     settingsViewModel = settingsViewModel,
-                                                    modelManager = modelManager,
                                                     onOpenGallery = openGallery,
                                                     onPlace = goTo,
                                                     onMenu = openSidebar,

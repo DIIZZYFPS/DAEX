@@ -121,6 +121,7 @@ class DaexAssistantSession(context: Context) : VoiceInteractionSession(context) 
 
     override fun onHandleAssist(state: AssistState) {
         super.onHandleAssist(state)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val extracted = runCatching {
             AssistScreenContext.extract(
                 context = context,

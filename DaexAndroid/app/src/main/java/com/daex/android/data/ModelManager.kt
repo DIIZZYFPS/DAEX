@@ -10,6 +10,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.Locale
 import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,14 +27,6 @@ data class SpecSupport(
     val hasEnoughRAM: Boolean,
     val hasEnoughStorage: Boolean,
     val supported: Boolean
-)
-
-data class StorageInfo(
-    val freeSpace: Long,
-    val totalRAM: Long,
-    val modelSize: Long,
-    val isDownloaded: Boolean,
-    val isHardwareCapable: Boolean
 )
 
 private class DownloadCancelledException : Exception("Download cancelled")
@@ -315,25 +308,6 @@ class ModelManager(private val context: Context) {
         if (sizeMetaFile.exists()) sizeMetaFile.delete()
     }
 
-    suspend fun getStorageInfo(model: Model): StorageInfo {
-        val spec = checkSpecSupport(model)
-        val isDownloaded = isModelDownloaded(model)
-
-        var modelSize = 0L
-        if (isDownloaded) {
-            val file = File(getModelPath(model))
-            modelSize = file.length()
-        }
-
-        return StorageInfo(
-            freeSpace = spec.freeSpace,
-            totalRAM = spec.totalRAM,
-            modelSize = modelSize,
-            isDownloaded = isDownloaded,
-            isHardwareCapable = spec.supported
-        )
-    }
-
     fun getKokoroDir(): File {
         return File(context.filesDir, "kokoro-en-v0_19")
     }
@@ -433,6 +407,6 @@ class ModelManager(private val context: Context) {
         val k = 1024.0
         val sizes = arrayOf("B", "KB", "MB", "GB")
         val i = kotlin.math.floor(kotlin.math.log(bytes.toDouble(), k)).toInt()
-        return String.format("%.1f %s", bytes / k.pow(i.toDouble()), sizes[i])
+        return String.format(Locale.US, "%.1f %s", bytes / k.pow(i.toDouble()), sizes[i])
     }
 }

@@ -83,24 +83,6 @@ class DaexFtsDatabaseHelper(private val context: Context) {
         result
     }
 
-    suspend fun insertChunk(documentId: String, fileName: String, chunkIndex: Int, content: String) = mutex.withLock {
-        try {
-            val conn = getOrOpenConnection()
-            conn.prepare("""
-                INSERT INTO $TABLE_FTS ($COLUMN_DOC_ID, $COLUMN_FILE_NAME, $COLUMN_CHUNK_INDEX, $COLUMN_CONTENT)
-                VALUES (?, ?, ?, ?)
-            """).use { stmt ->
-                stmt.bindText(1, documentId)
-                stmt.bindText(2, fileName)
-                stmt.bindLong(3, chunkIndex.toLong())
-                stmt.bindText(4, content)
-                stmt.step()
-            }
-        } catch (e: Exception) {
-            Log.e("DaexFtsDatabaseHelper", "Failed to insert chunk into FTS5 for document '$documentId'", e)
-        }
-    }
-
     suspend fun insertChunks(chunks: List<FtsMatch>) = mutex.withLock {
         try {
             val conn = getOrOpenConnection()
@@ -160,15 +142,6 @@ class DaexFtsDatabaseHelper(private val context: Context) {
         } catch (e: Exception) {
             Log.e("DaexFtsDatabaseHelper", "Failed to delete FTS5 chunks for fileName '$fileName'", e)
             throw e
-        }
-    }
-
-    suspend fun clearAll() = mutex.withLock {
-        try {
-            val conn = getOrOpenConnection()
-            conn.prepare("DELETE FROM $TABLE_FTS").use { it.step() }
-        } catch (e: Exception) {
-            Log.e("DaexFtsDatabaseHelper", "Failed to clear FTS5 database", e)
         }
     }
 

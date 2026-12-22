@@ -61,7 +61,8 @@ object VisionImageHelper {
                     file.delete()
                 }
             }
-        }
+            Unit
+        }.getOrElse {}
     }
 
     private fun scaleDown(bitmap: Bitmap, maxEdge: Int): Bitmap {

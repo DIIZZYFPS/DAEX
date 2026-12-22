@@ -105,7 +105,10 @@ class DaexEmbedder(
 
     fun close() {
         synchronized(this) {
-            runCatching { embeddingEngine?.close() }
+            runCatching {
+                embeddingEngine?.close()
+                Unit
+            }.getOrElse {}
             embeddingEngine = null
         }
     }

@@ -52,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.daex.android.data.ModelManager
 import com.daex.android.domain.ModelBank
 import com.daex.android.ui.components.ChatTopBar
 import com.daex.android.ui.components.Place
@@ -74,7 +73,6 @@ fun ExecutionScreen(
     audioSessionViewModel: AudioSessionViewModel,
     ttsViewModel: TtsViewModel,
     settingsViewModel: SettingsViewModel,
-    @Suppress("UNUSED_PARAMETER") modelManager: ModelManager,
     onOpenGallery: () -> Unit,
     onPlace: (Place) -> Unit,
     onMenu: () -> Unit,

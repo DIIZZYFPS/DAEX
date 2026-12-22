@@ -6,9 +6,7 @@ import com.daex.android.framework.Message
 import com.daex.android.framework.cards.ActionCard
 import io.objectbox.BoxStore
 import io.objectbox.kotlin.query
-import io.objectbox.kotlin.toFlow
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -371,16 +369,13 @@ class DaexMemory(
         messageBox.removeAll()
     }
 
-    private fun ConversationEntity.toDomain(): Conversation {
-        android.util.Log.d("DaexMemory", "toDomain for conversation uuid=${this.uuid}, title=${this.title}")
-        return Conversation(
-            id = this.uuid,
-            title = this.title,
-            modelId = this.modelId,
-            createdAt = this.createdAt,
-            attachedFileNames = (this.attachedFileNames ?: "").split("|").filter { it.isNotBlank() }
-        )
-    }
+    private fun ConversationEntity.toDomain() = Conversation(
+        id = this.uuid,
+        title = this.title,
+        modelId = this.modelId,
+        createdAt = this.createdAt,
+        attachedFileNames = (this.attachedFileNames ?: "").split("|").filter { it.isNotBlank() }
+    )
 
     private fun MessageEntity.toDomain() = Message(
         id = this.uuid,

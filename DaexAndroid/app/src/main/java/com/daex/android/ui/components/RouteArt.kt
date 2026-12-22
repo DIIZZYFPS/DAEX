@@ -69,7 +69,9 @@ class RouteArt(private val width: Int, private val height: Int, path: List<Float
         val fromY = (height - 1 - high * scaleY) / 2
         val dots = points.map { (x, y) -> fromX + (x - left) * scaleX to fromY + (y - top) * scaleY }
         val way = mutableListOf<Pair<Int, Int>>()
-        dots.zipWithNext { (ax, ay), (bx, by) ->
+        for (idx in 0 until dots.lastIndex) {
+            val (ax, ay) = dots[idx]
+            val (bx, by) = dots[idx + 1]
             val steps = max(abs(bx - ax), abs(by - ay)).roundToInt().coerceAtLeast(1)
             for (i in 0..steps) {
                 val dot = (ax + (bx - ax) * i / steps).roundToInt() to (ay + (by - ay) * i / steps).roundToInt()

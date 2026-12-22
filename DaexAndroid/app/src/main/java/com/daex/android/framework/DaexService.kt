@@ -271,7 +271,10 @@ class DaexServiceImpl(
             attempt.initialize()
             attempt
         } catch (ex: Exception) {
-            runCatching { attempt?.close() }
+            runCatching {
+                attempt?.close()
+                Unit
+            }.getOrElse {}
             when {
                 useSpecDecode -> {
                     Log.w(TAG, "Failed with speculative decoding, retrying without it", ex)
