@@ -42,10 +42,12 @@ private enum class SettingsPage(val title: String) {
     TOOLS("tools"),
     VOICE("voice"),
     LOOK("look and feel"),
+    ASSISTANT("assistant & background"),
     DOCUMENTS("documents"),
     PHONE("this phone")
 }
 
+@Suppress("FunctionNaming", "LongParameterList")
 @Composable
 fun SettingsScreen(
     settingsViewModel: SettingsViewModel,
@@ -55,7 +57,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenDesk: () -> Unit,
-    onReplayOnboarding: () -> Unit
+    onReplayOnboarding: () -> Unit,
+    onPreviewAssistant: () -> Unit = {}
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.ALL) }
     val back = { if (page == SettingsPage.ALL) onBack() else page = SettingsPage.ALL }
@@ -86,7 +89,7 @@ fun SettingsScreen(
                     SettingsPage.ALL -> {
                         IcarusLinks(settingsViewModel, ttsViewModel, chatViewModel) { page = it }
                         PlaceLinks(settingsViewModel, deskViewModel, onOpenGallery, onOpenDesk)
-                        AppLinks(settingsViewModel, chatViewModel) { page = it }
+                        AppLinks(settingsViewModel, chatViewModel, deskViewModel) { page = it }
                         HelpLinks(onReplayOnboarding)
                     }
                     SettingsPage.ANSWERS -> AnswersPage(settingsViewModel)
@@ -95,6 +98,7 @@ fun SettingsScreen(
                     SettingsPage.TOOLS -> ToolsPage(settingsViewModel)
                     SettingsPage.VOICE -> VoicePage(ttsViewModel, settingsViewModel)
                     SettingsPage.LOOK -> LookPage(settingsViewModel)
+                    SettingsPage.ASSISTANT -> AssistantPage(settingsViewModel, deskViewModel, onPreviewAssistant)
                     SettingsPage.DOCUMENTS -> DocumentsPage(chatViewModel)
                     SettingsPage.PHONE -> PhonePage(settingsViewModel)
                 }
@@ -150,18 +154,28 @@ private fun PlaceLinks(
     }
 }
 
+@Suppress("FunctionNaming")
 @Composable
 private fun AppLinks(
     settingsViewModel: SettingsViewModel,
     chatViewModel: ChatViewModel,
+    deskViewModel: DeskViewModel,
     onOpen: (SettingsPage) -> Unit
 ) {
     val scheme by settingsViewModel.colorScheme.collectAsState()
     val dark by settingsViewModel.isDarkMode.collectAsState()
     val documents by chatViewModel.uploadedFiles.collectAsState()
+    val bgWatch by deskViewModel.backgroundWatchEnabled.collectAsState()
     SectionLabel("app")
     Group {
         LinkRow("look and feel", value = "$scheme, ${if (dark) "dark" else "light"}") { onOpen(SettingsPage.LOOK) }
+        LinkRow(
+            "assistant & background",
+            about = "side-key overlay, Desk notifications, idle memory",
+            value = if (bgWatch) "watching" else null
+        ) {
+            onOpen(SettingsPage.ASSISTANT)
+        }
         LinkRow("documents", value = if (documents.isEmpty()) "none" else "${documents.size}") {
             onOpen(SettingsPage.DOCUMENTS)
         }

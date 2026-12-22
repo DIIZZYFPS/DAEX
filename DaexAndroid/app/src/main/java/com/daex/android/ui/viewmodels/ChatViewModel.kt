@@ -520,7 +520,7 @@ class ChatViewModel(
     }
 
     @Suppress("ReturnCount", "LongMethod", "CyclomaticComplexMethod")
-    fun submitPrompt(prompt: String, speakReply: Boolean = false) {
+    fun submitPrompt(prompt: String, speakReply: Boolean = false, screenContext: String? = null) {
         if (prompt.isBlank() || _isGenerating.value) return
         if (settingsViewModel.modelStatus.value != ModelStatus.READY || !daexService.isLoaded()) {
             _errorMessage.value = "Model is not loaded yet."
@@ -598,10 +598,14 @@ class ChatViewModel(
             generationJob = viewModelScope.launch {
                 try {
                     val prepared = prepareTurn(convId, modelMsgId, prompt)
+                    val combinedContext = listOfNotNull(
+                        screenContext?.ifBlank { null },
+                        prepared.systemContext.ifBlank { null }
+                    ).joinToString("\n\n")
                     val streamingUpdater = StreamingUpdater(modelMsgId)
                     val result = daexService.generateResponse(
                         messages = prepared.messages,
-                        systemContext = prepared.systemContext,
+                        systemContext = combinedContext,
                         isReasoningEnabled = settingsViewModel.isReasoningEnabled.value,
                         temperature = settingsViewModel.inferenceTemperature.value,
                         topK = settingsViewModel.inferenceTopK.value,

@@ -114,6 +114,12 @@ class DeskViewModel(
     private val _savedAddresses = MutableStateFlow<List<String>>(emptyList())
     val savedAddresses: StateFlow<List<String>> = _savedAddresses.asStateFlow()
 
+    private val _backgroundWatchEnabled = MutableStateFlow(false)
+    val backgroundWatchEnabled: StateFlow<Boolean> = _backgroundWatchEnabled.asStateFlow()
+
+    private val linkHoldersLock = Any()
+    private var activeLinkHolders = 0
+
     private val discovery = appContext?.let(::DeskDiscovery)
     val discoveredDesks: StateFlow<List<DiscoveredDesk>> =
         discovery?.desks ?: MutableStateFlow(emptyList())
@@ -127,6 +133,9 @@ class DeskViewModel(
         }
         viewModelScope.launch {
             preferences?.deskAddressesFlow?.collect { _savedAddresses.value = it }
+        }
+        viewModelScope.launch {
+            preferences?.backgroundDeskWatchFlow?.collect { _backgroundWatchEnabled.value = it }
         }
     }
 
@@ -149,16 +158,37 @@ class DeskViewModel(
         _address.value = preferences?.deskAddressFlow?.first().orEmpty()
     }
 
-    /** Opens the link (the Desk screen is showing) to the saved address, if there is one. */
-    fun start() {
-        viewModelScope.launch {
-            loaded.join()
-            DeskAddress.parse(_address.value)?.let { client.connect(it) }
+    /** Opens the link (Desk screen or background service) to the saved address, if there is one. */
+    fun start() = acquireLink()
+
+    /** Leaves the link if no other surface (e.g. DeskCompanionService) still holds it open. */
+    fun pause() = releaseLink()
+
+    fun acquireLink() {
+        val shouldConnect = synchronized(linkHoldersLock) {
+            activeLinkHolders++
+            activeLinkHolders == 1
+        }
+        if (shouldConnect) {
+            viewModelScope.launch {
+                loaded.join()
+                DeskAddress.parse(_address.value)?.let { client.connect(it) }
+            }
         }
     }
 
-    /** Leaves the link (the Desk screen closed). The desktop keeps working; nothing is lost. */
-    fun pause() = client.disconnect()
+    fun releaseLink() {
+        val shouldDisconnect = synchronized(linkHoldersLock) {
+            activeLinkHolders = (activeLinkHolders - 1).coerceAtLeast(0)
+            activeLinkHolders == 0
+        }
+        if (shouldDisconnect) client.disconnect()
+    }
+
+    fun setBackgroundWatchEnabled(enabled: Boolean) {
+        _backgroundWatchEnabled.value = enabled
+        viewModelScope.launch { preferences?.setBackgroundDeskWatch(enabled) }
+    }
 
     /** Keeps [sessions] current for as long as it's collected: while the Desk screen is visible. */
     suspend fun watchSessions() {

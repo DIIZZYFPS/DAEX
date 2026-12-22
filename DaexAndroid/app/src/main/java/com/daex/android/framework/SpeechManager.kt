@@ -1,13 +1,16 @@
 package com.daex.android.framework
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognitionService
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import com.daex.android.ui.viewmodels.VoiceState
 
 class SpeechManager(
@@ -26,7 +29,7 @@ class SpeechManager(
                 // Pre-emptively clean up any stuck instances
                 cleanupRecognizer()
 
-                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+                speechRecognizer = createRecognizer(context).apply {
                     setRecognitionListener(object : RecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
                             onStateChanged(VoiceState.LISTENING)
@@ -91,6 +94,35 @@ class SpeechManager(
         }
     }
 
+    /**
+     * Picks an external system speech recognizer so setting DAEX as the default Digital Assistant
+     * never loops dictation back into DAEX's own placeholder [DaexRecognitionService].
+     */
+    private fun createRecognizer(ctx: Context): SpeechRecognizer {
+        val external = findExternalRecognizer(ctx)
+        return when {
+            external != null -> SpeechRecognizer.createSpeechRecognizer(ctx, external)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx) ->
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+            else -> SpeechRecognizer.createSpeechRecognizer(ctx)
+        }
+    }
+
+    private fun findExternalRecognizer(ctx: Context): ComponentName? {
+        val services = runCatching {
+            ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+        }.getOrDefault(emptyList())
+        val candidates = services
+            .mapNotNull { it.serviceInfo }
+            .filter { it.packageName != ctx.packageName }
+        if (candidates.isEmpty()) return null
+        val preferred = PREFERRED_RECOGNIZERS.firstNotNullOfOrNull { pkg ->
+            candidates.firstOrNull { it.packageName == pkg }
+        } ?: candidates.first()
+        return ComponentName(preferred.packageName, preferred.name)
+    }
+
     private fun cleanupRecognizer() {
         try {
             speechRecognizer?.destroy()
@@ -114,5 +146,14 @@ class SpeechManager(
         mainHandler.post {
             cleanupRecognizer()
         }
+    }
+
+    companion object {
+        private val PREFERRED_RECOGNIZERS = listOf(
+            "com.google.android.tts",
+            "com.google.android.as",
+            "com.google.android.googlequicksearchbox",
+            "com.samsung.android.bixby.agent"
+        )
     }
 }

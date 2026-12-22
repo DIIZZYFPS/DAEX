@@ -134,9 +134,17 @@ class SettingsViewModel(
     private val _isAuraEnabled = MutableStateFlow(true)
     val isAuraEnabled: StateFlow<Boolean> = _isAuraEnabled.asStateFlow()
 
+    private val _idleUnloadMinutes = MutableStateFlow(DaexPreferences.DEFAULT_IDLE_UNLOAD_MINUTES)
+    val idleUnloadMinutes: StateFlow<Int> = _idleUnloadMinutes.asStateFlow()
+
     val deviceSpecs: DeviceSpecs? = deviceService?.getDeviceSpecs()
 
     init {
+        viewModelScope.launch {
+            preferences?.idleUnloadMinutesFlow?.collectLatest { mins ->
+                _idleUnloadMinutes.value = mins
+            }
+        }
         viewModelScope.launch {
             preferences?.colorSchemeFlow?.collectLatest { name ->
                 _colorScheme.value = name
@@ -715,6 +723,35 @@ class SettingsViewModel(
                     preferences?.setLastUsedModel(it.id, backend.name)
                 }
             }
+        }
+    }
+
+    fun setIdleUnloadMinutes(minutes: Int) {
+        val clamped = minutes.coerceAtLeast(0)
+        _idleUnloadMinutes.value = clamped
+        viewModelScope.launch { preferences?.setIdleUnloadMinutes(clamped) }
+    }
+
+    /** Warms the last active local engine if it was unloaded while idle in the background. */
+    fun ensureLoaded() {
+        val model = _currentModel.value ?: return
+        if (_modelStatus.value != ModelStatus.NOT_DOWNLOADED) return
+        viewModelScope.launch {
+            if (model.isRemote || modelManager?.isModelDownloaded(model) == true) {
+                loadModel(model)
+            }
+        }
+    }
+
+    /** Releases the local engine's RAM when idle in the background; keeps [currentModel] for reload. */
+    suspend fun releaseForIdle() {
+        val localLoaded = _currentModel.value?.isRemote == false && daexService.isLoaded()
+        if (isBusy() || !localLoaded) return
+        try {
+            daexService.releaseContext()
+            _modelStatus.value = ModelStatus.NOT_DOWNLOADED
+        } catch (_: Exception) {
+            // Leave status unchanged if release failed.
         }
     }
 }

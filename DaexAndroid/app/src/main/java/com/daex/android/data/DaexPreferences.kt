@@ -59,6 +59,9 @@ class DaexPreferences(private val context: Context) {
         // DAEX Desk: where the desktop's Portal is (a MagicDNS name or Tailscale address).
         val DESK_ADDRESS = stringPreferencesKey("desk_address")
         val DESK_ADDRESSES = stringPreferencesKey("desk_addresses")
+        val BACKGROUND_DESK_WATCH = booleanPreferencesKey("background_desk_watch")
+        val IDLE_UNLOAD_MINUTES = intPreferencesKey("idle_unload_minutes")
+        const val DEFAULT_IDLE_UNLOAD_MINUTES = 10
 
         // Bundled system document (assets/about_daex.md) used to ground cold-start suggested
         // prompts in real RAG retrieval instead of a blind, context-less model guess. Bump
@@ -92,6 +95,14 @@ class DaexPreferences(private val context: Context) {
 
     val isDarkModeFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[IS_DARK_MODE] ?: true
+    }
+
+    val backgroundDeskWatchFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[BACKGROUND_DESK_WATCH] ?: false
+    }
+
+    val idleUnloadMinutesFlow: Flow<Int> = context.dataStore.data.map { preferences ->
+        preferences[IDLE_UNLOAD_MINUTES] ?: DEFAULT_IDLE_UNLOAD_MINUTES
     }
 
     /** The tokens.json scheme name; falls back to the nearest scheme for a pre-scheme accent. */
@@ -354,6 +365,18 @@ class DaexPreferences(private val context: Context) {
     suspend fun setSuggestedPrompts(prompts: List<String>) {
         context.dataStore.edit { preferences ->
             preferences[SUGGESTED_PROMPTS] = prompts.joinToString("\n")
+        }
+    }
+
+    suspend fun setBackgroundDeskWatch(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[BACKGROUND_DESK_WATCH] = enabled
+        }
+    }
+
+    suspend fun setIdleUnloadMinutes(minutes: Int) {
+        context.dataStore.edit { preferences ->
+            preferences[IDLE_UNLOAD_MINUTES] = minutes.coerceAtLeast(0)
         }
     }
 }

@@ -14,6 +14,10 @@ class DaexApplication : Application() {
         MyObjectBox.builder().androidContext(this).build()
     }
 
+    val container: AppContainer by lazy {
+        AppContainer(applicationContext, boxStore)
+    }
+
     override fun onCreate() {
         super.onCreate()
         installCrashHandler()

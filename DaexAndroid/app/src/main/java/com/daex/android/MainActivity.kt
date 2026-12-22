@@ -1,7 +1,12 @@
 package com.daex.android
 
 import android.Manifest
+import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -17,22 +22,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
+import com.daex.android.assistant.AssistScreenContext
+import com.daex.android.assistant.AssistantOverlay
 import com.daex.android.data.CrashLogWriter
-import com.daex.android.data.DaexMemory
-import com.daex.android.data.DaexPreferences
-import com.daex.android.data.DaexRagImpl
-import com.daex.android.data.ModelManager
-import com.daex.android.framework.DaexEmbedder
-import com.daex.android.framework.DeviceService
-import com.daex.android.framework.cards.CardActions
-import com.daex.android.framework.tools.RuntimePermissions
+import com.daex.android.framework.desk.DeskCompanionService
 import com.daex.android.ui.ChangelogModal
 import com.daex.android.ui.ChatDrawer
 import com.daex.android.ui.ChatPlaces
@@ -49,15 +48,10 @@ import com.daex.android.ui.components.pageTransition
 import com.daex.android.ui.theme.DaexAppTheme
 import com.daex.android.ui.theme.DaexTheme
 import com.daex.android.ui.theme.DesignTokens
-import com.daex.android.ui.viewmodels.AudioSessionViewModel
-import com.daex.android.ui.viewmodels.ChatViewModel
-import com.daex.android.ui.viewmodels.DeskViewModel
 import com.daex.android.ui.viewmodels.HapticType
-import com.daex.android.ui.viewmodels.OnboardingViewModel
-import com.daex.android.ui.viewmodels.SettingsViewModel
-import com.daex.android.ui.viewmodels.TtsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -84,21 +78,8 @@ private val Place.screen: Screen
         Place.DESK -> Screen.DESK
     }
 
-/** Holds the app's long-lived ViewModels across configuration changes so the NPU engine isn't reloaded. */
-@Suppress("LongParameterList")
-internal class MainViewModelHolder(
-    val settingsViewModel: SettingsViewModel,
-    val ttsViewModel: TtsViewModel,
-    val chatViewModel: ChatViewModel,
-    val audioSessionViewModel: AudioSessionViewModel,
-    val deskViewModel: DeskViewModel,
-    val onboardingViewModel: OnboardingViewModel,
-    val modelManager: ModelManager,
-    val daexPreferences: DaexPreferences,
-    val permissions: RuntimePermissions
-) : ViewModel()
-
 class MainActivity : ComponentActivity() {
+    private val pendingOpenPlace = MutableStateFlow<Place?>(null)
     private var permissionAnswer: CompletableDeferred<Boolean>? = null
     private var permissionAsked = ""
     private val permissionLauncher =
@@ -122,10 +103,32 @@ class MainActivity : ComponentActivity() {
         answer.await()
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as DaexApplication).container.setActivityForeground(true)
+    }
+
+    override fun onStop() {
+        (application as DaexApplication).container.setActivityForeground(false)
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        consumeOpenPlace(intent)
+    }
+
     override fun onDestroy() {
         // Nobody is left to answer: the tool goes on without the permission instead of waiting.
         permissionAnswer?.complete(false)
         super.onDestroy()
+    }
+
+    private fun consumeOpenPlace(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_OPEN_PLACE)) {
+            PLACE_DESK -> pendingOpenPlace.value = Place.DESK
+            PLACE_PHONE -> pendingOpenPlace.value = Place.PHONE
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,34 +137,40 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+        consumeOpenPlace(intent)
 
-        val holder = ViewModelProvider(
-            this,
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    buildMainViewModelHolder(application as DaexApplication) as T
-            }
-        )[MainViewModelHolder::class.java]
-        holder.permissions.ask = ::askPermission
+        val container = (application as DaexApplication).container
+        container.permissions.ask = ::askPermission
 
         setContent {
-            val daexPreferences = holder.daexPreferences
-            val modelManager = holder.modelManager
-            val settingsViewModel = holder.settingsViewModel
-            val ttsViewModel = holder.ttsViewModel
-            val chatViewModel = holder.chatViewModel
-            val audioSessionViewModel = holder.audioSessionViewModel
-            val deskViewModel = holder.deskViewModel
-            val onboardingViewModel = holder.onboardingViewModel
+            val daexPreferences = container.daexPreferences
+            val modelManager = container.modelManager
+            val settingsViewModel = container.settingsViewModel
+            val ttsViewModel = container.ttsViewModel
+            val chatViewModel = container.chatViewModel
+            val audioSessionViewModel = container.audioSessionViewModel
+            val deskViewModel = container.deskViewModel
+            val onboardingViewModel = container.onboardingViewModel
             var currentScreen by remember { mutableStateOf<Screen?>(null) }
             // Which chat the other pages go back to: this phone's or the desktop's.
             var place by remember { mutableStateOf(Place.PHONE) }
             var galleryFrom by remember { mutableStateOf<Screen?>(null) }
             var savedPromptsVisible by remember { mutableStateOf(false) }
+            var assistantPreviewVisible by remember { mutableStateOf(false) }
+            var assistantPreviewBase by remember { mutableIntStateOf(0) }
+            var assistantPreviewNonce by remember { mutableIntStateOf(0) }
+            var assistantPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+            val requestedPlace by pendingOpenPlace.collectAsState()
             val goTo = { to: Place ->
                 place = to
                 currentScreen = to.screen
+            }
+            LaunchedEffect(requestedPlace, currentScreen) {
+                val target = requestedPlace ?: return@LaunchedEffect
+                if (currentScreen != null && currentScreen != Screen.LANDING) {
+                    goTo(target)
+                    pendingOpenPlace.value = null
+                }
             }
             val openGallery = {
                 galleryFrom = currentScreen
@@ -180,6 +189,9 @@ class MainActivity : ComponentActivity() {
                 val completed = onboardingViewModel.hasCompletedOnboarding.filterNotNull().first()
                 currentScreen = if (completed) Screen.EXECUTION else Screen.LANDING
                 pendingCrashFile = CrashLogWriter.findPendingCrashLog(applicationContext)
+                if (daexPreferences.backgroundDeskWatchFlow.first()) {
+                    DeskCompanionService.sync(applicationContext, true)
+                }
 
                 val currentVersion = try {
                     packageManager.getPackageInfo(packageName, 0).versionName
@@ -337,11 +349,48 @@ class MainActivity : ComponentActivity() {
                                         onReplayOnboarding = {
                                             onboardingViewModel.startReplay()
                                             currentScreen = Screen.LANDING
+                                        },
+                                        onPreviewAssistant = {
+                                            assistantPreviewBase = chatViewModel.messages.value.size
+                                            assistantPreviewNonce += 1
+                                            capturePreviewBitmap { captured ->
+                                                assistantPreviewBitmap = captured
+                                                assistantPreviewVisible = true
+                                            }
                                         }
                                     )
                                 }
                             }
                         }
+                    }
+
+                    if (assistantPreviewVisible) {
+                        val sampleContext = remember(assistantPreviewBitmap) {
+                            AssistScreenContext(
+                                appLabel = "Settings",
+                                packageName = packageName,
+                                visibleText = "Assistant preview with live screen distortion.",
+                                screenshot = assistantPreviewBitmap
+                            )
+                        }
+                        AssistantOverlay(
+                            visible = assistantPreviewVisible,
+                            invokeNonce = assistantPreviewNonce,
+                            container = container,
+                            screenContext = sampleContext,
+                            baselinePhoneMessages = assistantPreviewBase,
+                            onDismiss = {
+                                audioSessionViewModel.cancelVoiceInput()
+                                assistantPreviewVisible = false
+                                assistantPreviewBitmap = null
+                            },
+                            onOpenApp = { targetPlace ->
+                                audioSessionViewModel.cancelVoiceInput()
+                                assistantPreviewVisible = false
+                                assistantPreviewBitmap = null
+                                goTo(targetPlace)
+                            }
+                        )
                     }
                 }
 
@@ -360,49 +409,29 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-}
 
-private fun buildMainViewModelHolder(application: DaexApplication): MainViewModelHolder {
-    val appContext = application.applicationContext
-    val boxStore = application.boxStore
-    val deviceService = DeviceService(appContext)
-    val modelManager = ModelManager(appContext)
-    val daexEmbedder = DaexEmbedder(appContext, modelManager)
-    val daexMemory = DaexMemory(boxStore, daexEmbedder, appContext)
-    val permissions = RuntimePermissions(appContext)
-    val daexService = com.daex.android.framework.EngineRouter(
-        local = com.daex.android.framework.DaexServiceImpl(appContext, daexMemory, permissions),
-        remote = com.daex.android.framework.remote.RemoteDaexService(appContext, daexMemory, permissions)
-    )
-    val daexCoreMemory = com.daex.android.framework.DaexCoreMemoryImpl(appContext)
-    val daexRag = DaexRagImpl(appContext, boxStore, daexEmbedder)
-    val daexPreferences = DaexPreferences(appContext)
-    val settingsViewModel = SettingsViewModel(daexService, modelManager, deviceService, daexPreferences, appContext)
-    val ttsViewModel = TtsViewModel(modelManager, daexPreferences, appContext)
-    val chatViewModel = ChatViewModel(
-        daexService = daexService,
-        modelManager = modelManager,
-        daexMemory = daexMemory,
-        daexCoreMemory = daexCoreMemory,
-        preferences = daexPreferences,
-        daexRag = daexRag,
-        context = appContext,
-        settingsViewModel = settingsViewModel,
-        ttsViewModel = ttsViewModel,
-        cardActions = CardActions(appContext, permissions)
-    )
-    val audioSessionViewModel = AudioSessionViewModel(appContext, chatViewModel, ttsViewModel)
-    val deskViewModel = DeskViewModel(preferences = daexPreferences, appContext = appContext)
-    val onboardingViewModel = OnboardingViewModel(preferences = daexPreferences)
-    return MainViewModelHolder(
-        settingsViewModel = settingsViewModel,
-        ttsViewModel = ttsViewModel,
-        chatViewModel = chatViewModel,
-        audioSessionViewModel = audioSessionViewModel,
-        deskViewModel = deskViewModel,
-        onboardingViewModel = onboardingViewModel,
-        modelManager = modelManager,
-        daexPreferences = daexPreferences,
-        permissions = permissions
-    )
+    private fun capturePreviewBitmap(onDone: (Bitmap?) -> Unit) {
+        val view = window.decorView
+        val w = view.width
+        val h = view.height
+        if (w <= 0 || h <= 0) {
+            onDone(null)
+            return
+        }
+        runCatching {
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(
+                window,
+                bitmap,
+                { result -> onDone(if (result == PixelCopy.SUCCESS) bitmap else null) },
+                Handler(Looper.getMainLooper())
+            )
+        }.onFailure { onDone(null) }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_PLACE = "open_place"
+        const val PLACE_PHONE = "phone"
+        const val PLACE_DESK = "desk"
+    }
 }
