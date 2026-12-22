@@ -118,7 +118,12 @@ fun GlyphButton(glyph: String, says: String, onClick: () -> Unit, enabled: Boole
             .clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = says }
     ) {
-        BasicText(glyph, style = DaexTheme.typography.h2.copy(color = if (enabled) tones.white else tones.faint))
+        BasicText(
+            glyph,
+            style = DaexTheme.typography.h2.copy(
+                color = if (enabled) tones.white else tones.hint.copy(alpha = 0.55f)
+            )
+        )
     }
 }
 

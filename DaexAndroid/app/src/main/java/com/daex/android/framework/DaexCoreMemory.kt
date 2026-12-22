@@ -76,6 +76,11 @@ class DaexCoreMemoryImpl(private val context: Context) : DaexCoreMemory {
                 append("- Keep the entire markdown file strictly under a 2,000-character budget. If the list is getting long, aggressively merge related bullets and prune older/completed or less relevant details.\n")
                 append("- Maintain the exact headers '# Core Memory', '## User Profile', and '## Key Facts & Preferences'.\n")
                 append("- DO NOT record tool availability, MCP servers, or system commands (e.g. \"saive-finance MCP is available\").\n")
+                append(
+                    "- DO NOT record routine one-off phone actions or tool lookups " +
+                        "(timers, alarms, weather checks, one-off directions, ride bookings, or generic statements " +
+                        "like \"User has a current location\" or \"Uses timers for reminders\").\n"
+                )
                 append("- DO NOT record the fact that you were asked or forced to update your memory, or that a memory compaction occurred.\n")
                 append("- DO NOT record temporary debug sessions, transient tasks, or ephemeral conversation history.\n")
                 append("- DO NOT record what DAEX/Icarus can do or how its features work (RAG, memory, tools, voice, etc.) — that describes the app, not the user.\n")

@@ -1,7 +1,5 @@
 package com.daex.android.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,9 +41,7 @@ fun InfoCardView(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(DaexTheme.colors.surface)
-            .border(HAIRLINE_DP.dp, hairline(), RoundedCornerShape(16.dp))
+            .cardBackdrop()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

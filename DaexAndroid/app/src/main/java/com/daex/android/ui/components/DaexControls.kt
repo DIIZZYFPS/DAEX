@@ -167,7 +167,7 @@ fun <T> Choices(
                         }
                     }
                     .heightIn(min = 38.dp)
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                    .padding(horizontal = if (fill) 6.dp else 18.dp, vertical = 8.dp)
             ) {
                 BasicText(
                     text = label,

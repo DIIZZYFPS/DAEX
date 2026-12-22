@@ -1,5 +1,6 @@
 package com.daex.android.ui.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daex.android.data.DaexPreferences
@@ -8,6 +9,7 @@ import com.daex.android.framework.desk.DeskAddress
 import com.daex.android.framework.desk.DeskApprovals
 import com.daex.android.framework.desk.DeskClient
 import com.daex.android.framework.desk.DeskConversation
+import com.daex.android.framework.desk.DeskDiscovery
 import com.daex.android.framework.desk.DeskEvent
 import com.daex.android.framework.desk.DeskLink
 import com.daex.android.framework.desk.DeskProjects
@@ -16,7 +18,7 @@ import com.daex.android.framework.desk.DeskSession
 import com.daex.android.framework.desk.DeskSessions
 import com.daex.android.framework.desk.DeskTeam
 import com.daex.android.framework.desk.DeskTeamMessage
-import java.util.concurrent.TimeUnit
+import com.daex.android.framework.desk.DiscoveredDesk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
  * The Desk conversation: the desktop agent followed over the Portal. Separate from ChatViewModel
@@ -33,7 +36,8 @@ import okhttp3.OkHttpClient
 class DeskViewModel(
     private val preferences: DaexPreferences?,
     private val http: OkHttpClient = defaultHttp(),
-    clientFactory: (ViewModel) -> DeskClient = { vm -> DeskClient(http, vm.viewModelScope) }
+    clientFactory: (ViewModel) -> DeskClient = { vm -> DeskClient(http, vm.viewModelScope) },
+    appContext: Context? = null
 ) : ViewModel() {
 
     /** What the Desk screen shows of the session followed, besides the conversation itself. */
@@ -107,12 +111,22 @@ class DeskViewModel(
     private val _address = MutableStateFlow("")
     val address: StateFlow<String> = _address.asStateFlow()
 
+    private val _savedAddresses = MutableStateFlow<List<String>>(emptyList())
+    val savedAddresses: StateFlow<List<String>> = _savedAddresses.asStateFlow()
+
+    private val discovery = appContext?.let(::DeskDiscovery)
+    val discoveredDesks: StateFlow<List<DiscoveredDesk>> =
+        discovery?.desks ?: MutableStateFlow(emptyList())
+
     init {
         viewModelScope.launch {
             client.events.collect { event ->
                 take(event)
                 publish()
             }
+        }
+        viewModelScope.launch {
+            preferences?.deskAddressesFlow?.collect { _savedAddresses.value = it }
         }
     }
 
@@ -190,6 +204,28 @@ class DeskViewModel(
         _editingAddress.value = editing
     }
 
+    fun startDiscovery() {
+        discovery?.start()
+    }
+
+    fun stopDiscovery() {
+        discovery?.stop()
+    }
+
+    fun removeAddress(target: String) {
+        val clean = target.trim()
+        val remaining = _savedAddresses.value.filterNot { it.equals(clean, ignoreCase = true) }
+        _savedAddresses.value = remaining
+        viewModelScope.launch { preferences?.removeDeskAddress(clean) }
+        if (_address.value.equals(clean, ignoreCase = true)) {
+            val next = remaining.firstOrNull().orEmpty()
+            _address.value = next
+            _sessions.value = null
+            client.disconnect()
+            DeskAddress.parse(next)?.let { client.connect(it) }
+        }
+    }
+
     /** Saves a new desktop address and connects to it. Returns what's wrong with it, or null. */
     fun setAddress(input: String): String? {
         val parsed = DeskAddress.parse(input)
@@ -200,10 +236,13 @@ class DeskViewModel(
             else -> null
         }
         if (parsed == null || problem != null) return problem
-        _address.value = input.trim()
+        val clean = input.trim()
+        _address.value = clean
+        _savedAddresses.value = listOf(clean) +
+            _savedAddresses.value.filterNot { it.equals(clean, ignoreCase = true) }
         _editingAddress.value = false
         _sessions.value = null
-        viewModelScope.launch { preferences?.setDeskAddress(input) }
+        viewModelScope.launch { preferences?.setDeskAddress(clean) }
         client.disconnect()
         client.connect(parsed)
         return null
@@ -252,6 +291,7 @@ class DeskViewModel(
     }
 
     override fun onCleared() {
+        discovery?.stop()
         client.disconnect()
     }
 

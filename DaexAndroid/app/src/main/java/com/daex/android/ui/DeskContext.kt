@@ -1,5 +1,6 @@
 package com.daex.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +50,8 @@ internal fun DeskContextBar(deskViewModel: DeskViewModel) {
     var choosing by rememberSaveable(current) { mutableStateOf(false) }
     // Others' agents work in the project they were given, so only a chat's can be switched.
     val canChoose = project.supported && project.listed.isNotEmpty() && standing.agent == null
+    LaunchedEffect(teamShown, current, canChoose) { choosing = false }
+    BackHandler(enabled = choosing && canChoose) { choosing = false }
 
     Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 6.dp)) {
         standing.parent?.let { parent ->

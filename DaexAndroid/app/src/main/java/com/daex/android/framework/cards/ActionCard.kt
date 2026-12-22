@@ -42,6 +42,7 @@ data class ActionCard(
         PLACES("places nearby", "open maps"),
         RIDE("ride", "open app"),
         EVENT("calendar event", "open calendar"),
+        TIMER("timer", "start timer"),
         APP("app", "open"),
         MEDIA("music and video", "play"),
         WEATHER("weather", "")
@@ -90,6 +91,7 @@ data class ActionCard(
             Kind.PLACES -> "show $title on a map"
             Kind.RIDE -> "open a ride to $title"
             Kind.EVENT -> "add \"$title\" on $detail"
+            Kind.TIMER -> if (detail.isNotEmpty()) "start a $title timer for $detail" else "start a $title timer"
             Kind.APP -> "open $title"
             Kind.MEDIA -> "play $title"
             Kind.WEATHER -> "show the weather for $title"
@@ -145,7 +147,8 @@ data class ActionCard(
         }
 
         private val yes = Regex(
-            "(yes|yep|yeah|yup|confirm|do it|go ahead|send( it)?|call( (him|her|them|it))?|open it|play it)",
+            "(yes|yep|yeah|yup|confirm|do it|go ahead|send( it)?|" +
+                "call( (him|her|them|it))?|open it|play it|start( it)?)",
             RegexOption.IGNORE_CASE
         )
         private val no = Regex("(no|nope|nah|cancel( it)?|never ?mind|don'?t|stop|not now)", RegexOption.IGNORE_CASE)

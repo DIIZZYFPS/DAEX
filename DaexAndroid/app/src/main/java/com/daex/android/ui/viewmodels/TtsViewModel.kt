@@ -183,6 +183,14 @@ class TtsViewModel(
         kokoroTtsService?.speak(message.content, _ttsVoiceId.value)
     }
 
+    /** Speaks a short voice sample when the user picks a voice in Settings. */
+    fun previewVoice(voiceId: Int, sample: String) {
+        if (!_isTtsDownloaded.value) return
+        kokoroTtsService?.stopPlayback()
+        _speakingMessageId.value = null
+        kokoroTtsService?.speak(sample, voiceId)
+    }
+
     /** Speaks a sentence fragment during a live-voice generation stream. */
     fun speakLive(text: String) {
         kokoroTtsService?.speak(text, _ttsVoiceId.value)

@@ -1,5 +1,7 @@
 package com.daex.android.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.daex.android.framework.BackendType
 import com.daex.android.framework.tools.ToolRegistry
 import com.daex.android.ui.components.ConfirmDialog
 import com.daex.android.ui.components.DaexSlider
@@ -64,6 +68,8 @@ internal fun AnswersPage(settingsViewModel: SettingsViewModel) {
     val topP by settingsViewModel.inferenceTopP.collectAsState()
     val maxTokens by settingsViewModel.maxTokens.collectAsState()
     val drafts by settingsViewModel.isSpeculativeDecodingEnabled.collectAsState()
+    val currentModel by settingsViewModel.currentModel.collectAsState()
+    val supportsDrafts = currentModel?.supportedBackends != listOf(BackendType.NPU)
 
     Spacer(Modifier.height(8.dp))
     Group {
@@ -100,12 +106,14 @@ internal fun AnswersPage(settingsViewModel: SettingsViewModel) {
             0f..1f,
             settingsViewModel::setInferenceTopP
         )
-        SwitchRow(
-            "draft ahead",
-            drafts,
-            "a small model guesses ahead to speed up answers (speculative decoding)",
-            settingsViewModel::setSpeculativeDecodingEnabled
-        )
+        if (supportsDrafts) {
+            SwitchRow(
+                "draft ahead",
+                drafts,
+                "a small model guesses ahead to speed up answers (experimental, CPU/GPU)",
+                settingsViewModel::setSpeculativeDecodingEnabled
+            )
+        }
     }
 }
 
@@ -194,13 +202,76 @@ internal fun ToolsPage(settingsViewModel: SettingsViewModel) {
     }
 }
 
+@Suppress("FunctionNaming")
+@Composable
+internal fun MemoryPage(chatViewModel: ChatViewModel) {
+    val stored by chatViewModel.coreMemoryText.collectAsState()
+    var draft by remember(stored) { mutableStateOf(stored) }
+    var savedNote by remember(stored) { mutableStateOf(false) }
+    LaunchedEffect(Unit) { chatViewModel.loadCoreMemory() }
+    val tones = DaexTheme.colors.tones
+    val dirty = draft != stored
+    PageNote("What ICARUS remembers about you across chats on this phone. Edit freely; changes apply on the next turn.")
+    Group {
+        BasicTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                savedNote = false
+            },
+            textStyle = DaexTheme.typography.mono.copy(color = tones.white, fontSize = 13.sp, lineHeight = 20.sp),
+            cursorBrush = SolidColor(DaexTheme.colors.icarus),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(16.dp),
+            decorationBox = { field ->
+                if (draft.isEmpty()) {
+                    BasicText(
+                        "nothing remembered yet",
+                        style = DaexTheme.typography.mono.copy(color = tones.dim, fontSize = 13.sp)
+                    )
+                }
+                field()
+            }
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        WordButton(
+            text = if (savedNote && !dirty) "saved" else "save",
+            modifier = Modifier.fillMaxWidth(),
+            strong = true,
+            enabled = dirty
+        ) {
+            chatViewModel.saveCoreMemory(draft)
+            savedNote = true
+        }
+    }
+}
+
 @Composable
 internal fun DocumentsPage(chatViewModel: ChatViewModel) {
+    val context = LocalContext.current
     val documents by chatViewModel.uploadedFiles.collectAsState()
+    val isVectorizing by chatViewModel.isVectorizing.collectAsState()
     var removing by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        var fileName: String? = null
+        if (uri.scheme == "content") {
+            context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx != -1) fileName = c.getString(idx)
+                }
+            }
+        }
+        val name = fileName ?: uri.path?.substringAfterLast('/') ?: "uploaded_file"
+        chatViewModel.uploadFile(uri, name)
+    }
     PageNote(
         if (documents.isEmpty()) {
-            "No documents yet. Add one from a chat, and ICARUS can look things up in it."
+            "No documents yet. Upload a PDF or text file so ICARUS can search it on this phone."
         } else {
             "ICARUS can look things up in these. They stay on this phone."
         }
@@ -212,6 +283,12 @@ internal fun DocumentsPage(chatViewModel: ChatViewModel) {
             }
         }
     }
+    WordButton(
+        text = if (isVectorizing) "indexing…" else "upload a document",
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+        strong = documents.isEmpty(),
+        enabled = !isVectorizing
+    ) { picker.launch("*/*") }
     removing?.let { name ->
         ConfirmDialog(
             visible = true,

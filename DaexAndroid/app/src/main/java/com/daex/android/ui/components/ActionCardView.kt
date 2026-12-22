@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,9 +49,7 @@ fun ActionCardView(card: ActionCard, isFresh: Boolean, onAnswer: (card: ActionCa
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(DaexTheme.colors.surface)
-            .border(HAIRLINE_DP.dp, hairline(), RoundedCornerShape(16.dp))
+            .cardBackdrop()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -60,10 +60,12 @@ fun ActionCardView(card: ActionCard, isFresh: Boolean, onAnswer: (card: ActionCa
                 DaexTextField(
                     value = text,
                     onValueChange = { text = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(HAIRLINE_DP.dp, hairline(), RoundedCornerShape(8.dp)),
                     placeholder = "message",
                     textStyle = DaexTheme.typography.body1.copy(color = tones.white, fontSize = 15.sp),
-                    backgroundColor = DaexTheme.colors.background,
+                    backgroundColor = DaexTheme.colors.background.copy(alpha = FIELD_BACKDROP_ALPHA),
                     maxLines = MESSAGE_LINES
                 )
             }
@@ -113,13 +115,31 @@ internal fun CardHead(card: ActionCard, isFresh: Boolean, hasFigure: Boolean = t
 internal fun CardNote(text: String) =
     BasicText(text, style = DaexTheme.typography.body2.copy(color = DaexTheme.colors.tones.soft, lineHeight = 19.sp))
 
+/** Shared card surface: subtly translucent so the ambient aura and Icarus breathe softly behind it. */
+@Composable
+internal fun Modifier.cardBackdrop(): Modifier {
+    val shape = RoundedCornerShape(16.dp)
+    val sheen = Brush.verticalGradient(
+        colors = listOf(DaexTheme.colors.onSurface.copy(alpha = CARD_SHEEN_ALPHA), Color.Transparent)
+    )
+    return this
+        .clip(shape)
+        .background(DaexTheme.colors.surface.copy(alpha = CARD_BACKDROP_ALPHA))
+        .background(sheen)
+        .border(HAIRLINE_DP.dp, hairline(), shape)
+}
+
 /** What became of it; nothing while it waits. */
 @Suppress("FunctionNaming")
 @Composable
 private fun CardEnding(card: ActionCard) {
     val text = when (card.state) {
         State.WAITING, State.SHOWN -> return
-        State.WORKING -> if (card.kind == Kind.TEXT) "sending" else "working"
+        State.WORKING -> when (card.kind) {
+            Kind.TEXT -> "sending"
+            Kind.TIMER -> "starting"
+            else -> "working"
+        }
         State.DONE, State.FAILED -> card.outcome
         State.DISMISSED -> "not now"
         State.EXPIRED -> "expired · ask again if you still want it"
@@ -180,3 +200,6 @@ private fun CardChoices(card: ActionCard, onPick: (Int) -> Unit) {
 private const val MESSAGE_LINES = 8
 private const val LIT_DOT_DP = 20
 private const val RING_INSET_DP = 4
+private const val CARD_BACKDROP_ALPHA = 0.84f
+private const val CARD_SHEEN_ALPHA = 0.035f
+private const val FIELD_BACKDROP_ALPHA = 0.52f

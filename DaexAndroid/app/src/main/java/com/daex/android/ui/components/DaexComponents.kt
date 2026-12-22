@@ -86,7 +86,7 @@ fun DaexButton(
         modifier = modifier
             .scale(scale)
             .clip(shape)
-            .background(backgroundColor.copy(alpha = alpha))
+            .background(backgroundColor.copy(alpha = backgroundColor.alpha * alpha))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

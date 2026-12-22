@@ -242,27 +242,9 @@ class ChatViewModel(
         // back to this class.
         settingsViewModel.isChatBusy = { _isGenerating.value || _isReflecting.value || _isVectorizing.value }
 
-        // Once SettingsViewModel reaches READY for the first time, decide whether to generate
-        // personalized suggestions or seed the cold-start pool - this class owns conversation
-        // history, SettingsViewModel doesn't.
-        settingsViewModel.onModelReadyForFirstTime = {
-            val currentSuggestions = _suggestedPrompts.value
-            val defaultList = listOf(
-                "Explain quantum entanglement simply",
-                "Write a haiku about midnight code",
-                "Plan a 3-day trip to Lisbon"
-            )
-            if (currentSuggestions == defaultList) {
-                if (_conversations.value.isNotEmpty()) {
-                    generateSuggestedPrompts()
-                } else {
-                    // No history anywhere yet - a blind generateSuggestedPrompts() call here
-                    // just produces mediocre generic output; seed from the fixed cold-start
-                    // pool instead (see seedColdStartPromptsIfNeeded).
-                    seedColdStartPromptsIfNeeded()
-                }
-            }
-        }
+        // No-op: suggested prompts were removed from the Phone empty state so the model doesn't
+        // burn an extra turn generating prompts on cold start.
+        settingsViewModel.onModelReadyForFirstTime = {}
 
         viewModelScope.launch {
             preferences?.suggestedPromptsFlow?.collectLatest { list ->
@@ -430,12 +412,20 @@ class ChatViewModel(
         var step: Message? = null
         _messages.update { messages ->
             fun line(of: String) = "$SYSTEM_LOG_PREFIX ${of.removeSuffix("...")}"
-            val finished = messages.find { it.id == replyId }?.toolStatus
+            val idx = messages.indexOfFirst { it.id == replyId }
+            val finished = messages.getOrNull(idx)?.toolStatus
             step = finished?.takeIf { status == null && keeps }
                 ?.let { Message(id = "log_" + UUID.randomUUID(), role = "system", content = line(it)) }
             // The same step twice in a row, with other details, is the line that is already there.
-            val live = status?.takeIf { messages.lastOrNull()?.content != line(it) }
-            messages.map { if (it.id == replyId) it.copy(toolStatus = live) else it } + listOfNotNull(step)
+            val prevLog = if (idx > 0) messages[idx - 1].content else messages.lastOrNull()?.content
+            val live = status?.takeIf { prevLog != line(it) }
+            val mapped = messages.map { if (it.id == replyId) it.copy(toolStatus = live) else it }
+            val completed = step
+            if (completed != null && idx in 0..mapped.size) {
+                mapped.toMutableList().apply { add(idx, completed) }
+            } else {
+                mapped + listOfNotNull(completed)
+            }
         }
         step?.let { viewModelScope.launch { daexMemory?.saveMessage(convId, it) } }
     }
@@ -530,7 +520,7 @@ class ChatViewModel(
     }
 
     @Suppress("ReturnCount", "LongMethod", "CyclomaticComplexMethod")
-    fun submitPrompt(prompt: String) {
+    fun submitPrompt(prompt: String, speakReply: Boolean = false) {
         if (prompt.isBlank() || _isGenerating.value) return
         if (settingsViewModel.modelStatus.value != ModelStatus.READY || !daexService.isLoaded()) {
             _errorMessage.value = "Model is not loaded yet."
@@ -631,6 +621,15 @@ class ChatViewModel(
 
                     finishReply(convId, modelMsgId, result)
 
+                    if (speakReply && ttsViewModel.isTtsEnabled.value && ttsViewModel.isTtsDownloaded.value) {
+                        val spoken = streamingUpdater.lastActual.ifBlank {
+                            result.cards.filter { it.canAct }.joinToString(" ") { it.question }
+                        }
+                        if (spoken.isNotBlank()) {
+                            ttsViewModel.speakLive(spoken)
+                        }
+                    }
+
                     // --- DEBUNCED GLOBAL MEMORY CURATION TRIGGER ---
                     curationJob?.cancel()
                     curationJob = viewModelScope.launch {
@@ -657,7 +656,6 @@ class ChatViewModel(
                                 } else {
                                     "[SYSTEM_LOG]: memory checked, nothing new"
                                 })
-                                generateSuggestedPrompts()
                             } catch (e: Exception) {
                                 android.util.Log.e("ChatViewModel", "Memory curation failed", e)
                                 logMsg = logMsg.copy(content = "[SYSTEM_LOG]: could not update memory")

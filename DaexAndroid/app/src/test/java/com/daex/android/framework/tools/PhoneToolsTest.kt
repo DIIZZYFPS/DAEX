@@ -98,6 +98,8 @@ class PhoneToolsTest {
     fun `days are counted from today`() {
         val saturday = LocalDate.of(2026, 12, 19)
         assertEquals(0, ToolTimes.daysAhead("", saturday))
+        assertEquals(0, ToolTimes.daysAhead("this week", saturday))
+        assertEquals(0, ToolTimes.daysAhead("week", saturday))
         assertEquals(1, ToolTimes.daysAhead("Tomorrow", saturday))
         assertEquals(6, ToolTimes.daysAhead("this Friday", saturday))
         assertEquals(0, ToolTimes.daysAhead("saturday", saturday))
@@ -111,10 +113,27 @@ class PhoneToolsTest {
     fun `timer lengths keep their unit`() {
         val lengths = mapOf(
             "90 seconds" to 90, "12 minutes" to 720, "12" to 720, "1 hour 30 minutes" to 5_400, "1h30m" to 5_400,
-            "1.5 hours" to 5_400, "half an hour" to 1_800, "an hour and a half" to 5_400, "10-minute" to 600
+            "1.5 hours" to 5_400, "half an hour" to 1_800, "an hour and a half" to 5_400, "10-minute" to 600,
+            "five minutes" to 300, "twenty-five minutes" to 1_500, "two and a half minutes" to 150,
+            "quarter of an hour" to 900, "a couple minutes" to 120, "05:00" to 300, "1:30" to 90,
+            "01:30:00" to 5_400, "PT5M" to 300, "PT1H30M15S" to 5_415
         )
         lengths.forEach { (text, seconds) -> assertEquals(text, seconds, ToolTimes.length(text)) }
         assertNull(ToolTimes.length("a while"))
+    }
+
+    @Test
+    fun `timer argument aliases are normalized before running`() = runBlocking {
+        val seen = mutableListOf<String>()
+        val runner = PhoneToolRunner(ToolRegistry.ALL) { _, args ->
+            seen += args.text("length")
+            ToolResult.done("ok")
+        }
+        runner.run("set_timer", json("""{"duration":"5 minutes"}"""))
+        runner.run("set_timer", json("""{"minutes":10}"""))
+        runner.run("set_timer", json("""{"hours":1,"minutes":30}"""))
+        runner.run("set_timer", json("""{"duration_seconds":90}"""))
+        assertEquals(listOf("5 minutes", "10 minutes", "1 hours 30 minutes", "90 seconds"), seen)
     }
 
     @Test

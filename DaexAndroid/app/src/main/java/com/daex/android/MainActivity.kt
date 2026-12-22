@@ -3,6 +3,8 @@ package com.daex.android
 import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,12 +14,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.daex.android.data.CrashLogWriter
 import com.daex.android.data.DaexMemory
 import com.daex.android.data.DaexPreferences
@@ -78,6 +84,20 @@ private val Place.screen: Screen
         Place.DESK -> Screen.DESK
     }
 
+/** Holds the app's long-lived ViewModels across configuration changes so the NPU engine isn't reloaded. */
+@Suppress("LongParameterList")
+internal class MainViewModelHolder(
+    val settingsViewModel: SettingsViewModel,
+    val ttsViewModel: TtsViewModel,
+    val chatViewModel: ChatViewModel,
+    val audioSessionViewModel: AudioSessionViewModel,
+    val deskViewModel: DeskViewModel,
+    val onboardingViewModel: OnboardingViewModel,
+    val modelManager: ModelManager,
+    val daexPreferences: DaexPreferences,
+    val permissions: RuntimePermissions
+) : ViewModel()
+
 class MainActivity : ComponentActivity() {
     private var permissionAnswer: CompletableDeferred<Boolean>? = null
     private var permissionAsked = ""
@@ -115,68 +135,25 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
 
-        val boxStore = (application as DaexApplication).boxStore
-        val deviceService = DeviceService(this)
-        val modelManager = ModelManager(this)
-        val daexEmbedder = DaexEmbedder(this, modelManager)
-        val daexMemory = DaexMemory(boxStore, daexEmbedder, this.applicationContext)
-        // On-device LiteRT, or the desktop's model through the phone's turn loop: whichever is loaded.
-        val permissions = RuntimePermissions(applicationContext).also { it.ask = ::askPermission }
-        val daexService = com.daex.android.framework.EngineRouter(
-            local = com.daex.android.framework.DaexServiceImpl(this, daexMemory, permissions),
-            remote = com.daex.android.framework.remote.RemoteDaexService(this, daexMemory, permissions)
-        )
-        val daexCoreMemory = com.daex.android.framework.DaexCoreMemoryImpl(this)
-        val daexRag = DaexRagImpl(this.applicationContext, boxStore, daexEmbedder)
+        val holder = ViewModelProvider(
+            this,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    buildMainViewModelHolder(application as DaexApplication) as T
+            }
+        )[MainViewModelHolder::class.java]
+        holder.permissions.ask = ::askPermission
 
         setContent {
-            val daexPreferences = remember { DaexPreferences(this@MainActivity) }
-            // Construction order matters: each ViewModel below may take a hard reference to
-            // ones already constructed (Settings/Tts are the independent roots; Chat depends on
-            // both; AudioSession depends on Chat+Tts). Backward notifications (e.g. Settings
-            // telling Chat a model just finished loading) go through callback properties each
-            // later VM registers on the earlier one - see each class's own doc comment.
-            val settingsViewModel = remember {
-                SettingsViewModel(
-                    daexService = daexService,
-                    modelManager = modelManager,
-                    deviceService = deviceService,
-                    preferences = daexPreferences,
-                    context = applicationContext
-                )
-            }
-            val ttsViewModel = remember {
-                TtsViewModel(
-                    modelManager = modelManager,
-                    preferences = daexPreferences,
-                    context = applicationContext
-                )
-            }
-            val chatViewModel = remember {
-                ChatViewModel(
-                    daexService = daexService,
-                    modelManager = modelManager,
-                    daexMemory = daexMemory,
-                    daexCoreMemory = daexCoreMemory,
-                    preferences = daexPreferences,
-                    daexRag = daexRag,
-                    context = applicationContext,
-                    settingsViewModel = settingsViewModel,
-                    ttsViewModel = ttsViewModel,
-                    cardActions = CardActions(applicationContext, permissions)
-                )
-            }
-            val audioSessionViewModel = remember {
-                AudioSessionViewModel(
-                    context = applicationContext,
-                    chatViewModel = chatViewModel,
-                    ttsViewModel = ttsViewModel
-                )
-            }
-            val deskViewModel = remember { DeskViewModel(preferences = daexPreferences) }
-            val onboardingViewModel = remember {
-                OnboardingViewModel(preferences = daexPreferences)
-            }
+            val daexPreferences = holder.daexPreferences
+            val modelManager = holder.modelManager
+            val settingsViewModel = holder.settingsViewModel
+            val ttsViewModel = holder.ttsViewModel
+            val chatViewModel = holder.chatViewModel
+            val audioSessionViewModel = holder.audioSessionViewModel
+            val deskViewModel = holder.deskViewModel
+            val onboardingViewModel = holder.onboardingViewModel
             var currentScreen by remember { mutableStateOf<Screen?>(null) }
             // Which chat the other pages go back to: this phone's or the desktop's.
             var place by remember { mutableStateOf(Place.PHONE) }
@@ -224,6 +201,18 @@ class MainActivity : ComponentActivity() {
             val colorScheme by settingsViewModel.colorScheme.collectAsState()
             val isDarkMode by settingsViewModel.isDarkMode.collectAsState()
 
+            SideEffect {
+                val bar = if (isDarkMode) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !isDarkMode
+                controller.isAppearanceLightNavigationBars = !isDarkMode
+            }
+
             val screen = currentScreen
             if (screen == null) {
                 Box(modifier = Modifier.fillMaxSize().background(DesignTokens.Surface.void))
@@ -258,6 +247,12 @@ class MainActivity : ComponentActivity() {
                         ) { targetScreen ->
                             when (targetScreen) {
                                 Screen.LANDING -> {
+                                    if (isOnboardingReplay) {
+                                        BackHandler {
+                                            onboardingViewModel.endReplay()
+                                            currentScreen = Screen.SETTINGS
+                                        }
+                                    }
                                     LandingScreen(
                                         onContinue = {
                                             if (isOnboardingReplay) {
@@ -266,6 +261,15 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 currentScreen = Screen.EXECUTION
                                             }
+                                        },
+                                        onUseDesktop = {
+                                            if (isOnboardingReplay) {
+                                                onboardingViewModel.endReplay()
+                                            } else {
+                                                onboardingViewModel.completeOnboarding()
+                                            }
+                                            deskViewModel.editAddress(true)
+                                            goTo(Place.DESK)
                                         },
                                         onboardingViewModel = onboardingViewModel,
                                         settingsViewModel = settingsViewModel,
@@ -356,4 +360,49 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private fun buildMainViewModelHolder(application: DaexApplication): MainViewModelHolder {
+    val appContext = application.applicationContext
+    val boxStore = application.boxStore
+    val deviceService = DeviceService(appContext)
+    val modelManager = ModelManager(appContext)
+    val daexEmbedder = DaexEmbedder(appContext, modelManager)
+    val daexMemory = DaexMemory(boxStore, daexEmbedder, appContext)
+    val permissions = RuntimePermissions(appContext)
+    val daexService = com.daex.android.framework.EngineRouter(
+        local = com.daex.android.framework.DaexServiceImpl(appContext, daexMemory, permissions),
+        remote = com.daex.android.framework.remote.RemoteDaexService(appContext, daexMemory, permissions)
+    )
+    val daexCoreMemory = com.daex.android.framework.DaexCoreMemoryImpl(appContext)
+    val daexRag = DaexRagImpl(appContext, boxStore, daexEmbedder)
+    val daexPreferences = DaexPreferences(appContext)
+    val settingsViewModel = SettingsViewModel(daexService, modelManager, deviceService, daexPreferences, appContext)
+    val ttsViewModel = TtsViewModel(modelManager, daexPreferences, appContext)
+    val chatViewModel = ChatViewModel(
+        daexService = daexService,
+        modelManager = modelManager,
+        daexMemory = daexMemory,
+        daexCoreMemory = daexCoreMemory,
+        preferences = daexPreferences,
+        daexRag = daexRag,
+        context = appContext,
+        settingsViewModel = settingsViewModel,
+        ttsViewModel = ttsViewModel,
+        cardActions = CardActions(appContext, permissions)
+    )
+    val audioSessionViewModel = AudioSessionViewModel(appContext, chatViewModel, ttsViewModel)
+    val deskViewModel = DeskViewModel(preferences = daexPreferences, appContext = appContext)
+    val onboardingViewModel = OnboardingViewModel(preferences = daexPreferences)
+    return MainViewModelHolder(
+        settingsViewModel = settingsViewModel,
+        ttsViewModel = ttsViewModel,
+        chatViewModel = chatViewModel,
+        audioSessionViewModel = audioSessionViewModel,
+        deskViewModel = deskViewModel,
+        onboardingViewModel = onboardingViewModel,
+        modelManager = modelManager,
+        daexPreferences = daexPreferences,
+        permissions = permissions
+    )
 }

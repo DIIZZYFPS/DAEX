@@ -283,7 +283,7 @@ class DeskClient(
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
         private const val NO_SESSION = "no session"
-        private const val REFUSED_RETRY_MS = 15_000L
+        private const val REFUSED_RETRY_MS = 3_000L
         private const val FIRST_RETRY_MS = 1_000L
         private const val MAX_RETRY_MS = 30_000L
         private const val MAX_DOUBLINGS = 5

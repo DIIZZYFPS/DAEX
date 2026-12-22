@@ -72,7 +72,7 @@ class PhoneToolbox(
         "send_message" -> actions.sendMessage(args.text("who"), args.text("text"))
         "send_email" -> actions.sendEmail(args.text("to"), args.text("subject"), args.text("body"))
         "set_alarm" -> actions.setAlarm(args.text("time"), args.text("label"), ToolRegistry.isForTonight(question))
-        "set_timer" -> actions.setTimer(args.text("length"))
+        "set_timer" -> actions.setTimer(args.text("length"), args.text("label"), question)
         "create_event" -> actions.createEvent(args.text("title"), args.text("start"))
         "request_ride" -> actions.requestRide(args.text("destination"), args.text("service"))
         "open_app" -> actions.openApp(args.text("name"))

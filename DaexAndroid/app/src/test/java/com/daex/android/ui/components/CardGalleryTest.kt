@@ -74,6 +74,7 @@ class CardGalleryTest(private val page: Int) {
         listOf(
             ActionCard("4", Kind.RIDE, "Crypto.com Arena", choices = rides, choice = -1),
             ActionCard("5", Kind.EVENT, "Dentist", "Tuesday, December 22 at 2:00 PM"),
+            ActionCard("13", Kind.TIMER, "12 minutes", "check the oven", value = "720"),
         ),
         listOf(
             ActionCard("6", Kind.CALL, "Mom", choices = mom.take(1), state = State.DONE, outcome = "Started a call to Mom."),

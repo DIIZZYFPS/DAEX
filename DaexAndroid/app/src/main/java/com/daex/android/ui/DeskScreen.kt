@@ -166,10 +166,19 @@ private fun DeskBack(deskViewModel: DeskViewModel, editing: Boolean, teamShown: 
 @Composable
 private fun DeskConnect(deskViewModel: DeskViewModel, link: DeskLink, editing: Boolean) {
     val address by deskViewModel.address.collectAsState()
+    val saved by deskViewModel.savedAddresses.collectAsState()
+    val discovered by deskViewModel.discoveredDesks.collectAsState()
+    DisposableEffect(Unit) {
+        deskViewModel.startDiscovery()
+        onDispose { deskViewModel.stopDiscovery() }
+    }
     DeskConnectPanel(
         link = link,
         address = address,
+        savedAddresses = saved,
+        discoveredDesks = discovered,
         onConnect = deskViewModel::setAddress,
+        onRemoveSaved = deskViewModel::removeAddress,
         onCancel = if (editing) ({ deskViewModel.editAddress(false) }) else null
     )
 }

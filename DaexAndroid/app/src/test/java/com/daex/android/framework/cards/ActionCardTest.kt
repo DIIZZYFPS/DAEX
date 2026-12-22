@@ -21,7 +21,8 @@ class ActionCardTest {
         val cards =
             listOf(
                 text,
-                ActionCard("b", Kind.EVENT, "Dentist", "Tuesday", value = "17", state = State.DONE, outcome = "ok")
+                ActionCard("b", Kind.EVENT, "Dentist", "Tuesday", value = "17", state = State.DONE, outcome = "ok"),
+                ActionCard("c", Kind.TIMER, "12 minutes", "check the oven", value = "720")
             )
         assertEquals(cards, ActionCard.fromJson(ActionCard.toJson(cards)))
         assertNull(ActionCard.toJson(emptyList()))
@@ -66,7 +67,7 @@ class ActionCardTest {
 
     @Test
     fun `only a plain yes or no answers a card`() {
-        listOf("yes", "Yes!", "yep, please", "send it", "Call her.", "go ahead").forEach {
+        listOf("yes", "Yes!", "yep, please", "send it", "Call her.", "go ahead", "start it").forEach {
             assertEquals(it, true, ActionCard.answerIn(it))
         }
         listOf("no", "No thanks", "cancel", "never mind", "don't").forEach {

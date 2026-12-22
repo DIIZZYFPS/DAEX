@@ -74,7 +74,7 @@ internal fun DeskTeamChat(deskViewModel: DeskViewModel) {
             if (messages.isEmpty()) {
                 item {
                     BasicText(
-                        "nothing was said on this project yet. What agents are given, ask and report shows here.",
+                        "nothing was said on this project yet. Tasks, questions and updates from agents appear here.",
                         style = DaexTheme.typography.body1.copy(
                             color = DaexTheme.colors.tones.tool,
                             lineHeight = 22.sp

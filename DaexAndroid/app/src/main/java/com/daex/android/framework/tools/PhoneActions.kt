@@ -112,23 +112,32 @@ class PhoneActions(
     fun setAlarm(time: String, label: String, tonight: Boolean): ToolResult {
         val given = ToolTimes.time(time) ?: return ToolResult("error: time must be 24-hour HH:MM, like 06:30.")
         val at = if (tonight) ToolTimes.evening(given) else given
-        val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+        fun alarmIntent(skipUi: Boolean) = Intent(AlarmClock.ACTION_SET_ALARM)
             .putExtra(AlarmClock.EXTRA_HOUR, at.hour)
             .putExtra(AlarmClock.EXTRA_MINUTES, at.minute)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        if (label.isNotEmpty()) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
-        return start(intent, "Alarm for ${ToolTimes.say(at)} sent to your clock app.")
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, skipUi)
+            .apply { if (label.isNotEmpty()) putExtra(AlarmClock.EXTRA_MESSAGE, label) }
+        return startWithFallback(
+            alarmIntent(skipUi = true),
+            alarmIntent(skipUi = false),
+            "Alarm for ${ToolTimes.say(at)} sent to your clock app."
+        )
     }
 
-    fun setTimer(length: String): ToolResult {
-        val seconds = ToolTimes.length(length) ?: 0
+    fun setTimer(length: String, label: String = "", fallbackQuestion: String = ""): ToolResult {
+        val seconds = ToolTimes.length(length) ?: ToolTimes.length(fallbackQuestion) ?: 0
         if (seconds !in 1..MAX_TIMER_SECONDS) {
-            return ToolResult("error: length must be like 12 minutes or 90 seconds, at most 24 hours.")
+            return ToolResult.ask(
+                "How long should the timer be? Give me a length like 5 minutes or 90 seconds, up to 24 hours."
+            )
         }
-        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
-            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        return start(intent, "Timer for ${ToolTimes.sayLength(seconds)} sent to your clock app.")
+        val shownLength = ToolTimes.sayLength(seconds)
+        return card(
+            kind = Kind.TIMER,
+            title = shownLength,
+            detail = label.trim(),
+            value = seconds.toString()
+        )
     }
 
     fun createEvent(title: String, start: String): ToolResult {
@@ -175,11 +184,23 @@ class PhoneActions(
         )
     }
 
+    private fun startWithFallback(quiet: Intent, visible: Intent, reply: String): ToolResult = try {
+        context.startActivity(quiet.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ToolResult.done(reply)
+    } catch (_: SecurityException) {
+        start(visible, reply)
+    } catch (_: ActivityNotFoundException) {
+        start(visible, reply)
+    }
+
     private fun start(intent: Intent, reply: String): ToolResult = try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         ToolResult.done(reply)
     } catch (_: ActivityNotFoundException) {
         ToolResult.ask("No app on this phone can do that.")
+    } catch (e: SecurityException) {
+        Log.w("PhoneActions", "clock intent blocked", e)
+        ToolResult.ask("Your phone blocked opening the clock app automatically.")
     }
 
     private fun describe(route: Route, travel: String, address: String): String {

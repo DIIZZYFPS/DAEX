@@ -1,32 +1,37 @@
 package com.daex.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.daex.android.ui.components.EmptyDocumentIcon
-import com.daex.android.ui.components.EmptyState
+import com.daex.android.ui.components.Group
+import com.daex.android.ui.components.ListRow
+import com.daex.android.ui.components.LitDot
+import com.daex.android.ui.components.SectionLabel
+import com.daex.android.ui.components.WordButton
 import com.daex.android.ui.theme.DaexTheme
 
+@Suppress("FunctionNaming")
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentLibraryModal(
     visible: Boolean,
@@ -37,183 +42,61 @@ fun DocumentLibraryModal(
     onDeleteFromLibrary: (String) -> Unit,
     onUploadNew: () -> Unit
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 })
+    if (!visible) return
+    val tones = DaexTheme.colors.tones
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = DaexTheme.colors.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = tones.faint) }
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .clickable { onClose() },
-            contentAlignment = Alignment.BottomCenter
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.6f)
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(DaexTheme.colors.background.copy(alpha = 0.95f))
-                    .border(
-                        width = 0.5.dp,
-                        color = DaexTheme.colors.onBackground.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                     )
-                    .clickable(enabled = false, onClick = {})
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(DaexTheme.colors.onBackground.copy(alpha = 0.2f))
-                        .align(Alignment.CenterHorizontally)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        BasicText(
-                            text = "documents",
-                            style = DaexTheme.typography.h2.copy(
-                                color = DaexTheme.colors.primary,
-                                letterSpacing = 2.sp,
-                                fontSize = 16.sp
-                            )
-                        )
-                        BasicText(
-                            text = "attach or detach files for this conversation",
-                            style = DaexTheme.typography.mono.copy(
-                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
-                                fontSize = 11.sp
-                            )
-                        )
-                    }
-                }
-
-                if (uploadedFiles.isEmpty()) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        EmptyState(
-                            icon = { color -> EmptyDocumentIcon(color = color, modifier = Modifier.size(40.dp)) },
-                            title = "no documents yet",
-                            subtitle = "upload a PDF or text file to search it",
-                            actionLabel = "upload a document",
-                            onAction = onUploadNew
-                        )
-                    }
+            SectionLabel("documents", Modifier.padding(top = 0.dp))
+            BasicText(
+                text = if (uploadedFiles.isEmpty()) {
+                    "No documents yet. Upload a PDF or text file to search it in this chat."
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(uploadedFiles) { _, fileName ->
-                            val isAttached = attachedFiles.contains(fileName)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.05f) else DaexTheme.colors.onBackground.copy(alpha = 0.02f))
-                                    .border(
-                                        width = 0.5.dp,
-                                        color = if (isAttached) DaexTheme.colors.primary.copy(alpha = 0.4f) else DaexTheme.colors.onBackground.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
+                    "Tap a document to attach or detach it for this chat."
+                },
+                style = DaexTheme.typography.body2.copy(color = tones.tool, lineHeight = 20.sp),
+                modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)
+            )
+            if (uploadedFiles.isNotEmpty()) {
+                Group {
+                    uploadedFiles.forEach { fileName ->
+                        val isAttached = attachedFiles.contains(fileName)
+                        ListRow(
+                            title = fileName,
+                            about = if (isAttached) "attached to this chat" else "in library",
+                            modifier = Modifier.clickable(role = Role.Button) { onToggleAttachment(fileName) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Row click toggles attachment status
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { onToggleAttachment(fileName) }
-                                            .padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isAttached) DaexTheme.colors.primary else Color.Transparent)
-                                                .border(1.dp, if (isAttached) DaexTheme.colors.primary else DaexTheme.colors.onBackground.copy(alpha = 0.3f), CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isAttached) {
-                                                BasicText(
-                                                    text = "✓",
-                                                    style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.onPrimary, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                                )
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        BasicText(
-                                            text = fileName,
-                                            style = DaexTheme.typography.body2.copy(
-                                                color = if (isAttached) DaexTheme.colors.onBackground else DaexTheme.colors.onBackground.copy(alpha = 0.7f),
-                                                fontWeight = if (isAttached) FontWeight.Bold else FontWeight.Normal
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-
-                                    // Action delete button
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(end = 14.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(DaexTheme.colors.error.copy(alpha = 0.12f))
-                                            .border(0.5.dp, DaexTheme.colors.error.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                                            .clickable { onDeleteFromLibrary(fileName) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BasicText(
-                                            text = "delete",
-                                            style = DaexTheme.typography.mono.copy(
-                                                color = DaexTheme.colors.error,
-                                                fontSize = 9.sp
-                                            )
-                                        )
-                                    }
+                                LitDot(isAttached)
+                                WordButton("remove", color = DaexTheme.colors.error) {
+                                    onDeleteFromLibrary(fileName)
                                 }
                             }
                         }
                     }
                 }
-
-                // Upload Trigger Button
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(DaexTheme.colors.primary.copy(alpha = 0.1f))
-                        .border(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                        .clickable { onUploadNew() }
-                        .padding(14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BasicText(
-                        text = "upload a document +",
-                        style = DaexTheme.typography.mono.copy(
-                            color = DaexTheme.colors.primary,
-                            fontSize = 11.sp
-                        )
-                    )
-                }
+                Spacer(Modifier.height(14.dp))
             }
+            WordButton(
+                text = "upload a document",
+                modifier = Modifier.fillMaxWidth(),
+                strong = uploadedFiles.isEmpty(),
+                onClick = onUploadNew
+            )
         }
     }
 }

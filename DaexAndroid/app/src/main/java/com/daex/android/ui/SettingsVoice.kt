@@ -83,6 +83,7 @@ private fun VoiceChoices(ttsViewModel: TtsViewModel, settingsViewModel: Settings
                 voice.name,
                 Modifier.selectable(selected = voice.id == picked, role = Role.RadioButton) {
                     ttsViewModel.setTtsVoiceId(voice.id)
+                    ttsViewModel.previewVoice(voice.id, "Hi, I'm ${voice.name}.")
                     settingsViewModel.triggerHapticFeedback(context, type = HapticType.TICK)
                 },
                 voice.about

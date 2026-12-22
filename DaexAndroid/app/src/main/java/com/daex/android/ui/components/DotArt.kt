@@ -5,15 +5,19 @@ package com.daex.android.ui.components
 import com.daex.android.framework.cards.ActionCard
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// The little pictures on the cards, in the dots of braille like Icarus himself: 10 x 4 characters
-// of 2 x 4 dots. Pure functions of time, so they can be tested and drawn at any moment.
+// The little pictures on the cards, in a fine stippled dot matrix like Icarus himself:
+// 36 x 28 dots (18 x 7 braille cells) with 3 tonal levels (shadow/glass, form, bright highlight).
+// Pure functions of time, so they can be tested and drawn at any moment.
 
 /** Dots with a level each: 0 is off, 3 the brightest, after the scheme's ramp. */
+@Suppress("TooManyFunctions") // drawing primitives
 class Dots(val width: Int, val height: Int) {
     private val levels = IntArray(width * height)
 
@@ -32,6 +36,27 @@ class Dots(val width: Int, val height: Int) {
         row.forEachIndexed { x, c -> if (c == '#') light(left + x, top + y, level) }
     }
 
+    /** Multi-tone stamp: '1'..'3' write that level (overwriting dimmer dots), '0' clears, '.' skips. */
+    fun stampLevels(art: List<String>, left: Int, top: Int) = art.forEachIndexed { y, row ->
+        row.forEachIndexed { x, c ->
+            when (c) {
+                '0' -> put(left + x, top + y, 0)
+                '1' -> light(left + x, top + y, 1)
+                '2' -> light(left + x, top + y, 2)
+                '3' -> light(left + x, top + y, 3)
+            }
+        }
+    }
+
+    fun fillRect(left: Int, top: Int, right: Int, bottom: Int, level: Int) {
+        for (y in top..bottom) for (x in left..right) light(x, y, level)
+    }
+
+    fun clearRect(left: Int, top: Int, right: Int, bottom: Int) {
+        for (y in top..bottom) for (x in left..right) put(x, y, 0)
+    }
+
+    /** Rounded-corner rectangle outline (corners pulled in by 1 dot). */
     fun frame(left: Int, top: Int, right: Int, bottom: Int, level: Int) {
         for (x in left + 1 until right) listOf(top, bottom).forEach { light(x, it, level) }
         for (y in top + 1 until bottom) listOf(left, right).forEach { light(it, y, level) }
@@ -42,8 +67,29 @@ class Dots(val width: Int, val height: Int) {
         each { x, y ->
             val dx = x - cx
             val dy = y - cy
-            if (abs(hypot(dx, dy) - r) < 0.5f && where(dx, dy)) light(x, y, level)
+            if (abs(hypot(dx, dy) - r) < 0.55f && where(dx, dy)) light(x, y, level)
         }
+
+    fun disc(cx: Float, cy: Float, r: Float, level: Int, overwrite: Boolean = false) = each { x, y ->
+        if (hypot(x - cx, y - cy) <= r) {
+            if (overwrite) put(x, y, level) else light(x, y, level)
+        }
+    }
+
+    fun ellipseRing(cx: Float, cy: Float, rx: Float, ry: Float, level: Int) = each { x, y ->
+        val nx = (x - cx) / rx
+        val ny = (y - cy) / ry
+        val d = hypot(nx, ny)
+        if (abs(d - 1f) < 0.16f) light(x, y, level)
+    }
+
+    fun line(x0: Float, y0: Float, x1: Float, y1: Float, level: Int) {
+        val steps = maxOf(abs(x1 - x0), abs(y1 - y0)).roundToInt().coerceAtLeast(1)
+        for (i in 0..steps) {
+            val t = i.toFloat() / steps
+            light((x0 + (x1 - x0) * t).roundToInt(), (y0 + (y1 - y0) * t).roundToInt(), level)
+        }
+    }
 
     fun each(dot: (x: Int, y: Int) -> Unit) {
         for (y in 0 until height) for (x in 0 until width) dot(x, y)
@@ -68,8 +114,8 @@ class Dots(val width: Int, val height: Int) {
 
 /** What there is a picture of, and how long one round of its movement takes. */
 enum class Figure(val seconds: Float) {
-    CALL(2f), TEXT(1.8f), EMAIL(2.4f), PIN(2.4f), PLACES(2.6f), RIDE(1.6f), EVENT(2.6f), APP(2f), MEDIA(2.4f),
-    SUN(3f), PARTLY(4f), CLOUD(4f), FOG(4f), RAIN(1.4f), SNOW(3.2f), STORM(2.8f);
+    CALL(2f), TEXT(1.8f), EMAIL(2.4f), PIN(2.4f), PLACES(2.8f), RIDE(1.6f), EVENT(2.6f), TIMER(3.8f),
+    APP(2.2f), MEDIA(2.4f), SUN(3.2f), PARTLY(4f), CLOUD(4f), FOG(4.2f), RAIN(1.4f), SNOW(3.2f), STORM(2.8f);
 
     companion object {
         fun of(card: ActionCard): Figure = when (card.kind) {
@@ -80,6 +126,7 @@ enum class Figure(val seconds: Float) {
             ActionCard.Kind.PLACES -> PLACES
             ActionCard.Kind.RIDE -> RIDE
             ActionCard.Kind.EVENT -> EVENT
+            ActionCard.Kind.TIMER -> TIMER
             ActionCard.Kind.APP -> APP
             ActionCard.Kind.MEDIA -> MEDIA
             ActionCard.Kind.WEATHER -> sky(card.forecast?.headline.orEmpty())
@@ -128,13 +175,13 @@ enum class Mood {
 
 @Suppress("TooManyFunctions") // one per picture
 object DotArt {
-    const val WIDTH = 20
-    const val HEIGHT = 16
+    const val WIDTH = 36
+    const val HEIGHT = 28
 
-    /** Pictures change this often, like a terminal's, not at every frame of the screen. */
-    const val STEPS_PER_SECOND = 12
+    /** Crisp stepped cadence: smooth motion while preserving the terminal dot-matrix feel. */
+    const val STEPS_PER_SECOND = 16
     const val DITHER_S = 0.5f
-    private const val LAST = WIDTH + 3
+    private const val LAST = WIDTH + 4
 
     /** The moment for a picture that shouldn't move. */
     const val STILL = Float.POSITIVE_INFINITY
@@ -186,173 +233,476 @@ object DotArt {
             Figure.PLACES -> places(p)
             Figure.RIDE -> ride(p)
             Figure.EVENT -> event(p)
+            Figure.TIMER -> timer(p)
             Figure.APP -> app(p)
             Figure.MEDIA -> media(p)
-            Figure.SUN -> sun(9.5f, 7.5f, 3.2f, p)
+            Figure.SUN -> sun(17.5f, 13.5f, 5.2f, p)
             Figure.PARTLY -> {
-                sun(13f, 5f, 2.6f, p)
-                cloud(1 + sway(p), 6)
+                sun(23.5f, 8.5f, 4.2f, p)
+                cloud(2 + sway(p), 10)
             }
-            Figure.CLOUD -> cloud(3 + sway(p), 4)
+            Figure.CLOUD -> cloud(6 + sway(p), 8)
             Figure.FOG -> fog(p)
             Figure.RAIN -> {
-                cloud(3, 1)
+                cloud(6, 2)
                 rain(p)
             }
             Figure.SNOW -> {
-                cloud(3, 1)
+                cloud(6, 2)
                 snow(p)
             }
             Figure.STORM -> {
-                cloud(3, 1)
+                val flash = p in 0.50f..0.57f || p in 0.65f..0.78f
+                cloud(6, 2, undersideFlash = flash)
                 rain(p * 2 % 1f, level = 1)
-                bolt(p)
+                bolt(flash)
             }
         }
     }
 
-    /** Rings twice: the receiver shivers and two waves go out. */
+    /** Rings twice: the sculpted receiver trembles and three signal arcs ripple outward. */
     private fun Dots.call(p: Float) {
-        val rings = p < 0.5f
-        val shiver = if (rings && (p * 24).toInt() % 2 == 1) 1 else 0
-        stamp(RECEIVER, 2 + shiver, 4, 3)
-        listOf(3.5f to 0.06f, 6.5f to 0.2f).forEach { (r, from) ->
-            ring(9f, 7.5f, r, if (p in from..from + 0.35f) 3 else 1) { dx, dy -> dx > 0.4f && dy < -0.4f }
+        val rings = p < 0.55f
+        val shiver = if (rings && (p * 28).toInt() % 2 == 1) 1 else 0
+        stampLevels(RECEIVER, 4 + shiver, 6)
+        listOf(5.5f to 0.05f, 9.2f to 0.16f, 12.8f to 0.28f).forEach { (r, from) ->
+            val age = p - from
+            val level = when {
+                age in 0f..0.22f -> 3
+                age in 0.22f..0.42f -> 2
+                else -> 1
+            }
+            ring(16.5f, 13.5f, r, level) { dx, dy -> dx > 1.2f && dy < -1.2f }
         }
     }
 
-    /** Someone is typing. */
+    /** Rounded speech bubble with a smooth wave of three typing dots. */
     private fun Dots.text(p: Float) {
-        frame(1, 1, 18, 11, 2)
-        stamp(listOf("##", "#."), 4, 12, 2)
+        frame(4, 4, 31, 19, 2)
+        for (x in 6..29) light(x, 4, 3)
+        // Smooth tapered tail at bottom-left.
+        stampLevels(listOf("2000", "221.", "21..", "2..."), 8, 19)
         for (i in 0..2) {
-            val up = p in i * 0.2f..i * 0.2f + 0.25f
-            stamp(listOf("##", "##"), 4 + i * 5, if (up) 4 else 5, if (up) 3 else 2)
+            val phase = (p - i * 0.16f + 1f) % 1f
+            val lift = if (phase < 0.45f) sin(phase / 0.45f * PI.toFloat()) else 0f
+            val cy = 12.2f - lift * 2.4f
+            val level = if (lift > 0.35f) 3 else 2
+            disc(11.5f + i * 6f, cy, 1.45f, level, overwrite = true)
         }
     }
 
-    /** A light runs down one fold of the flap and up the other. */
+    /** Rounded envelope with a luminous specular pulse tracing the fold. */
     private fun Dots.email(p: Float) {
-        frame(1, 2, 18, 13, 2)
-        for (x in 2..17) {
-            val fold = 3 + (if (x < 10) x - 2 else 17 - x) * 5 / 7
-            light(x, fold, if (abs(x - 2 - p * 24) < 2f) 3 else 2)
+        frame(4, 6, 31, 22, 2)
+        for (x in 6..29) light(x, 6, 3)
+        // Subtle lower-fold creases.
+        line(6f, 20f, 14f, 14f, 1)
+        line(29f, 20f, 21f, 14f, 1)
+        // V-flap with moving light pulse.
+        val cursor = 5f + p * 34f
+        for (x in 5..30) {
+            val foldY = 7f + (if (x <= 17) x - 5 else 30 - x) * 7.5f / 12f
+            val y = foldY.roundToInt()
+            val near = abs(x - cursor)
+            val level = if (near < 2.2f) 3 else 2
+            light(x, y, level)
+            if (near < 2.2f) light(x, y + 1, 2)
+        }
+        // Center seal glint as the pulse passes the vertex.
+        if (abs(cursor - 17.5f) < 3.5f) {
+            disc(17.5f, 15f, 1.4f, 3)
         }
     }
 
-    /** Falls into place, and the ground answers. */
+    /** Sculpted map pin drops cleanly into place and sends oval ripples across the ground. */
     private fun Dots.pin(p: Float) {
-        val drop = if (p < 0.15f) ((0.15f - p) * 60).toInt() else 0
-        stamp(PIN, 6, 1 - drop, 3)
-        val wave = ((p - 0.15f) / 0.4f).takeIf { it in 0f..1f }
-        for (x in 2..17) {
-            val far = abs(x - 9.5f)
-            if (wave != null && abs(far - 2 - wave * 6) < 1f) light(x, 14, 2) else if (far in 3f..5f) light(x, 14, 1)
+        val drop = when {
+            p < 0.16f -> {
+                val u = 1f - p / 0.16f
+                (u * u * 10f).roundToInt()
+            }
+            p < 0.24f -> {
+                val u = (p - 0.16f) / 0.08f
+                -(sin(u * PI.toFloat()) * 1.4f).roundToInt()
+            }
+            else -> 0
+        }
+        stampLevels(PIN, 11, 3 - drop)
+        // Resting shadow ellipse under the tip.
+        ellipseRing(17.5f, 22.5f, 4.5f, 1.6f, 1)
+        listOf(0.16f, 0.34f).forEach { start ->
+            val wave = (p - start) / 0.45f
+            if (wave in 0f..1f) {
+                val level = if (wave < 0.45f) 3 else 2
+                ellipseRing(17.5f, 22.5f, 3.5f + wave * 11f, 1.2f + wave * 3.2f, level)
+            }
         }
     }
 
-    /** A sweep around you; what it passes lights up and fades. */
+    /** Radar sweep with fading phosphor wedge lighting up nearby places. */
     private fun Dots.places(p: Float) {
-        ring(9.5f, 7.5f, 7f, 1)
-        stamp(listOf("##", "##"), 9, 7, 3)
+        val cx = 17.5f
+        val cy = 13.5f
+        ring(cx, cy, 11.8f, 2)
+        ring(cx, cy, 6.2f, 1)
+        // Cardinal ticks.
+        listOf(17 to 1, 18 to 1, 17 to 26, 18 to 26, 5 to 13, 5 to 14, 30 to 13, 30 to 14)
+            .forEach { (x, y) -> light(x, y, 2) }
+        disc(cx, cy, 1.3f, 3)
         val sweep = p * TURN
-        if (p < 1f) for (r in 2..6) light((9.5f + r * sin(sweep)).roundToInt(), (7.5f - r * cos(sweep)).roundToInt(), 1)
-        listOf(0.12f to 5f, 0.38f to 4f, 0.7f to 5f).forEach { (turn, r) ->
-            val x = (9.5f + r * sin(turn * TURN)).toInt()
-            val y = (7.5f - r * cos(turn * TURN)).toInt()
-            stamp(listOf("##", "##"), x, y, if ((p - turn + 1f) % 1f < 0.3f && p < 1f) 3 else 2)
+        if (p < 1f) {
+            // Phosphor wedge trailing behind the rotating sweep arm.
+            each { x, y ->
+                val dx = x - cx
+                val dy = y - cy
+                val r = hypot(dx, dy)
+                if (r in 2.2f..11.2f) {
+                    val ang = (atan2(dx, -dy) + TURN) % TURN
+                    val behind = (sweep - ang + TURN) % TURN
+                    when {
+                        behind < 0.14f -> light(x, y, 2)
+                        behind < 0.75f -> light(x, y, 1)
+                    }
+                }
+            }
+        }
+        listOf(0.11f to 8.5f, 0.36f to 6.8f, 0.64f to 9.2f, 0.84f to 5.5f).forEach { (turn, r) ->
+            val bx = cx + r * sin(turn * TURN)
+            val by = cy - r * cos(turn * TURN)
+            val age = (p - turn + 1f) % 1f
+            val hot = age < 0.28f && p < 1f
+            disc(bx, by, 1.15f, if (hot) 3 else 2)
+            if (age in 0.02f..0.22f && p < 1f) ring(bx, by, 2.2f + age * 8f, 1)
         }
     }
 
-    /** The car stays, the road moves. */
+    /**
+     * Sleek fastback sedan cruising right: sculpted body & tinted glass with passing reflection,
+     * carved wheel arches, spinning spoked wheels, glowing headlight beam, and two-layer parallax road.
+     */
     private fun Dots.ride(p: Float) {
-        stamp(CAR, 3, 4 + (if (p in 0.4f..0.5f) 1 else 0), 3)
-        for (x in 0 until WIDTH) if ((x + (p * 12).toInt()) % 6 < 3) light(x, 13, 1)
+        val bob = if (p in 0.42f..0.52f || p in 0.86f..0.92f) 1 else 0
+        val left = 3
+        val top = 9 + bob
+        slipstream(p)
+        headlightBeam(14 + bob, p)
+        stampLevels(CAR, left, top)
+        cabinGlint(left, top, p)
+        val wheelAngle = p * TURN * 2f
+        wheel(left + 7f, top + 9f, wheelAngle)
+        wheel(left + 21f, top + 9f, wheelAngle)
+        for (x in 1 until WIDTH - 1) light(x, 22, 1)
+        val dashShift = (p * 20).toInt()
+        for (x in 0 until WIDTH) if ((x + dashShift) % 10 < 5) light(x, 24, 2)
     }
 
-    /** Counts through the days and stops at one. */
-    private fun Dots.event(p: Float) {
-        frame(2, 2, 17, 15, 2)
-        for (x in 3..16) light(x, 4, 2)
-        listOf(5, 14).forEach { x -> for (y in 0..2) light(x, y, 2) }
-        val at = (p * 24).toInt().coerceAtMost(MARKED)
-        for (day in 0..11) {
-            val x = 4 + day % 4 * 3
-            val y = 6 + day / 4 * 3
-            light(x, y, 1)
-            if (day == at) stamp(listOf("##", "##"), x, y, 3)
+    private fun Dots.slipstream(p: Float) {
+        val shift = (p * 16).toInt()
+        for (i in 0..2) {
+            val sx = ((3 - i * 2 - shift) % 6 + 6) % 6
+            if (sx <= 3) light(sx, 11 + i * 2, 1)
         }
     }
 
-    /** One of the squares opens. */
+    private fun Dots.headlightBeam(beamY: Int, p: Float) {
+        val phase = (p * 16).toInt()
+        for (dx in 0..4) {
+            val spread = dx / 2
+            for (dy in -spread..spread + 1) {
+                val isCore = dx <= 1 && dy in 0..1
+                if (isCore || (dx + phase) % 3 != 0) light(31 + dx, beamY + dy, if (isCore) 2 else 1)
+            }
+        }
+    }
+
+    private fun Dots.cabinGlint(left: Int, top: Int, p: Float) {
+        val glintX = left + 7 + (14 - (p * 20).toInt() % 18)
+        if (glintX in (left + 6)..(left + 19)) {
+            if (this[glintX, top + 1] == 1) put(glintX, top + 1, 2)
+            if (this[glintX - 1, top + 2] == 1) put(glintX - 1, top + 2, 2)
+        }
+    }
+
+    private fun Dots.wheel(wx: Float, wy: Float, angle: Float) {
+        disc(wx, wy, 2.4f, 0, overwrite = true)
+        ring(wx, wy, 2.0f, 2)
+        light(wx.roundToInt(), wy.roundToInt(), 3)
+        for (s in 0..1) {
+            val a = angle + s * PI.toFloat()
+            light((wx + cos(a) * 1.35f).roundToInt(), (wy + sin(a) * 1.35f).roundToInt(), 3)
+        }
+    }
+
+    /** Rounded calendar with top rings, header bar, and a highlighted day stepping into place. */
+    private fun Dots.event(p: Float) {
+        fillRect(6, 5, 29, 8, 2)
+        frame(5, 4, 30, 24, 2)
+        for (x in 6..29) light(x, 4, 3)
+        // Twin binding rings at the top.
+        listOf(11, 24).forEach { x ->
+            for (y in 2..5) {
+                light(x, y, 3)
+                light(x + 1, y, 2)
+            }
+        }
+        val at = (p * 22).toInt().coerceAtMost(MARKED)
+        for (day in 0..11) {
+            val x = 8 + day % 4 * 6
+            val y = 11 + day / 4 * 4
+            fillRect(x, y, x + 1, y + 1, 1)
+            if (day == at) {
+                val pulse = if (p < 0.7f || (p * 16).toInt() % 2 == 0) 3 else 2
+                fillRect(x, y, x + 2, y + 1, pulse)
+            }
+        }
+    }
+
+    /** Precision hourglass: drains steadily, pauses when full, then does a subtle 180° flip. */
+    private fun Dots.timer(p: Float) {
+        if (p >= 1f) {
+            drawHourglass(drain = 0.5f, streamPhase = 0f, flowing = true)
+            return
+        }
+        when {
+            p < 0.78f -> drawHourglass(drain = 0.08f + 0.84f * (p / 0.78f), streamPhase = p, flowing = true)
+            p < 0.85f -> drawHourglass(drain = 0.92f, streamPhase = 0f, flowing = false)
+            else -> {
+                val u = ((p - 0.85f) / 0.14f).coerceIn(0f, 1f)
+                val eased = u * u * (3f - 2f * u)
+                val angle = eased * PI.toFloat()
+                val snapshot = Dots(WIDTH, HEIGHT).apply {
+                    drawHourglass(drain = 0.92f, streamPhase = 0f, flowing = false)
+                }
+                rotateFrom(snapshot, angle)
+            }
+        }
+    }
+
+    private fun Dots.drawHourglass(drain: Float, streamPhase: Float, flowing: Boolean) {
+        val cx = 17.5f
+        for (x in 9..26) {
+            light(x, 3, 3)
+            light(x, 4, 2)
+            light(x, 23, 2)
+            light(x, 24, 3)
+        }
+        val upperSandTop = (5.5f + drain * 6.5f).roundToInt()
+        val lowerSandHeight = 1.0f + drain * 6.0f
+        for (y in 5..22) {
+            val halfW = 1.0f + 6.4f * (abs(y - 13.5f) / 8.5f).pow(0.75f)
+            val leftX = (cx - halfW).roundToInt()
+            val rightX = (cx + halfW).roundToInt()
+            light(leftX, y, 3)
+            light(rightX, y, 2)
+            if (y in upperSandTop..12) fillUpperSand(y, leftX, rightX, y == upperSandTop)
+            if (y in 16..22) fillLowerSand(y, leftX, rightX, cx, lowerSandHeight)
+        }
+        if (flowing) fallingGrains(streamPhase, (22 - lowerSandHeight).roundToInt().coerceIn(15, 22))
+    }
+
+    private fun Dots.rotateFrom(source: Dots, angle: Float) {
+        val cx = 17.5f
+        val cy = 13.5f
+        val c = cos(angle)
+        val s = sin(angle)
+        source.each { x, y ->
+            val level = source[x, y]
+            if (level > 0) {
+                val dx = x - cx
+                val dy = y - cy
+                val rx = (cx + dx * c - dy * s).roundToInt()
+                val ry = (cy + dx * s + dy * c).roundToInt()
+                light(rx, ry, level)
+            }
+        }
+    }
+
+    private fun Dots.fillUpperSand(y: Int, leftX: Int, rightX: Int, isTopRim: Boolean) {
+        for (x in leftX + 1 until rightX) {
+            val level = if (isTopRim) 3 else if ((x + y) % 2 == 0) 2 else 1
+            light(x, y, level)
+        }
+    }
+
+    private fun Dots.fillLowerSand(y: Int, leftX: Int, rightX: Int, cx: Float, height: Float) {
+        val fromBottom = 22 - y
+        val coneRadius = (height - fromBottom) * 1.15f
+        if (coneRadius < 0f) return
+        for (x in leftX + 1 until rightX) {
+            val dist = abs(x - cx)
+            if (dist > coneRadius) continue
+            val isCrest = dist < 1.2f && fromBottom >= height.toInt() - 1
+            val level = when {
+                isCrest -> 3
+                dist > coneRadius - 1.2f -> 2
+                (x + y) % 2 == 0 -> 2
+                else -> 1
+            }
+            light(x, y, level)
+        }
+    }
+
+    private fun Dots.fallingGrains(p: Float, floorY: Int) {
+        val grainOffset = (p * 20).toInt()
+        for (y in 13..floorY) {
+            val lit = ((y - grainOffset) % 3 + 3) % 3 == 0
+            light(17, y, if (lit) 3 else 1)
+            if (lit && y >= 14) light(18, y, 2)
+        }
+    }
+
+    /** 3x3 launcher grid of rounded tiles; the center app blooms cleanly open. */
     private fun Dots.app(p: Float) {
         for (i in 0..8) {
-            val x = 3 + i % 3 * 5
-            val y = 1 + i / 3 * 5
-            if (i != 4) stamp(SQUARE, x, y, 1)
+            if (i == 4) continue
+            val x = 5 + i % 3 * 10
+            val y = 3 + i / 3 * 8
+            fillRect(x + 1, y + 1, x + 4, y + 4, 1)
+            frame(x, y, x + 5, y + 5, 2)
         }
-        val open = (sin(p * PI.toFloat()) * 5).roundToInt()
-        for (y in 6 - open..9 + open) for (x in 8 - open..11 + open) put(x, y, 0)
-        if (open == 0) stamp(SQUARE, 8, 6, 3) else frame(8 - open, 6 - open, 11 + open, 9 + open, 3)
+        val bloom = sin(p * PI.toFloat()).coerceAtLeast(0f)
+        val open = (bloom * 7f).roundToInt()
+        val l = 15 - open
+        val t = 11 - (open * 0.8f).roundToInt()
+        val r = 20 + open
+        val b = 16 + (open * 0.8f).roundToInt()
+        clearRect(l - 1, t - 1, r + 1, b + 1)
+        if (open == 0) {
+            fillRect(16, 12, 19, 15, 2)
+            frame(15, 11, 20, 16, 3)
+        } else {
+            fillRect(l + 1, t + 1, r - 1, b - 1, 1)
+            frame(l, t, r, b, 3)
+            if (open >= 3) frame(l + 2, t + 2, r - 2, b - 2, 2)
+        }
     }
 
+    /** 8-band audio spectrum with shaded bars and floating peak-hold dots. */
     private fun Dots.media(p: Float) {
-        for (bar in 0..6) {
-            val high = 6f + 3f * sin(p * TURN * (1 + bar % 3) + bar * 1.7f) + 2f * sin(p * TURN * 2 + bar)
-            for (y in 0..high.roundToInt().coerceIn(1, 12)) {
-                stamp(listOf("##"), bar * 3, 13 - y, if (y >= high.roundToInt() - 1) 3 else 2)
+        for (bar in 0..7) {
+            val h = 10f + 5.5f * sin(p * TURN * (1 + bar % 3) + bar * 1.4f) + 3.2f * sin(p * TURN * 2 + bar * 0.9f)
+            val height = h.roundToInt().coerceIn(3, 19)
+            val peak = (height + 2 + (sin(p * TURN + bar) * 1.2f).roundToInt()).coerceAtMost(22)
+            val x = 2 + bar * 4
+            for (dy in 0 until height) {
+                val y = 23 - dy
+                val level = when {
+                    dy >= height - 2 -> 3
+                    dy >= height / 2 -> 2
+                    else -> 1
+                }
+                light(x, y, level)
+                light(x + 1, y, level)
+                light(x + 2, y, if (level > 1) level - 1 else 1)
             }
+            // Floating peak-hold cap.
+            val py = 23 - peak
+            light(x, py, 3)
+            light(x + 1, py, 3)
+            light(x + 2, py, 2)
         }
     }
 
     private fun Dots.sun(cx: Float, cy: Float, r: Float, p: Float) {
-        each { x, y -> if (hypot(x - cx, y - cy) <= r) light(x, y, 3) }
+        disc(cx, cy, r, 2)
+        disc(cx, cy, r - 1.3f, 3)
+        val rot = p * TURN / 8f
         for (ray in 0..7) {
+            val angle = ray * TURN / 8f + rot
             val long = (ray + (p * 4).toInt()) % 2 == 0
-            for (step in 2..(if (long) 4 else 2)) {
-                val x = cx + (r + step) * cos(ray * TURN / 8)
-                val y = cy + (r + step) * sin(ray * TURN / 8)
-                light(x.roundToInt(), y.roundToInt(), if (long) 2 else 1)
+            val reach = if (long) 5 else 3
+            for (step in 2..reach) {
+                val x = (cx + (r + step) * cos(angle)).roundToInt()
+                val y = (cy + (r + step) * sin(angle)).roundToInt()
+                val level = when {
+                    step == 2 && long -> 3
+                    step <= reach - 1 -> 2
+                    else -> 1
+                }
+                light(x, y, level)
             }
         }
     }
 
-    /** Covers what is behind it. */
-    private fun Dots.cloud(left: Int, top: Int) = CLOUD.forEachIndexed { y, row ->
-        val from = row.indexOf('#')
-        for (x in from..row.lastIndexOf('#')) {
-            val edge = y == 0 || y == CLOUD.lastIndex || x < from + 1 || x > row.lastIndexOf('#') - 1 ||
-                CLOUD[y - 1].getOrNull(x) != '#'
-            put(left + x, top + y, if (edge) 3 else 1)
+    /** Volumetric multi-lobe cumulus cloud; covers what sits behind it. */
+    private fun Dots.cloud(left: Int, top: Int, undersideFlash: Boolean = false) {
+        CLOUD.forEachIndexed { y, row ->
+            val from = row.indexOf('#')
+            if (from < 0) return@forEachIndexed
+            val to = row.lastIndexOf('#')
+            for (x in from..to) {
+                if (row[x] == '#') put(left + x, top + y, cloudLevel(x, y, from, to, undersideFlash))
+            }
         }
     }
 
-    private fun sway(p: Float) = (sin(p * TURN) * 1.4f).roundToInt()
+    private fun cloudLevel(x: Int, y: Int, from: Int, to: Int, undersideFlash: Boolean): Int {
+        val topEdge = y == 0 || CLOUD[y - 1].getOrNull(x) != '#'
+        val bottomEdge = y == CLOUD.lastIndex || CLOUD[y + 1].getOrNull(x) != '#'
+        val sideEdge = x == from || x == to
+        return when {
+            bottomEdge && undersideFlash -> 3
+            topEdge || (sideEdge && y < CLOUD.size / 2) -> 3
+            bottomEdge -> 1
+            y < CLOUD.size - 3 -> 2
+            else -> 1
+        }
+    }
+
+    private fun sway(p: Float) = (sin(p * TURN) * 2.2f).roundToInt()
 
     private fun Dots.rain(p: Float, level: Int = 2) {
-        listOf(0, 4, 1, 5, 2).forEachIndexed { i, start ->
-            val y = 10 + ((p * 6).toInt() + start) % 6
-            light(5 + i * 3, y, level)
-            if (y < 15) light(5 + i * 3, y + 1, level)
+        listOf(0, 5, 2, 7, 3, 6).forEachIndexed { i, start ->
+            val step = ((p * 10).toInt() + start) % 10
+            val y = 15 + step
+            val x = 8 + i * 4 - step / 3
+            if (y <= 25) light(x, y, if (level >= 2) 3 else 1)
+            if (y - 1 in 15..25) light(x + 1, y - 1, level)
+            if (y - 2 in 15..25) light(x + 1, y - 2, 1)
+            // Subtle splash dot at the ground.
+            if (step == 9 && level >= 2) {
+                light(x - 1, 25, 1)
+                light(x + 1, 25, 1)
+            }
         }
     }
 
     private fun Dots.snow(p: Float) {
-        listOf(0, 4, 2, 5, 1).forEachIndexed { i, start ->
-            val y = ((p * 6).toInt() + start) % 6
-            light(4 + i * 3 + (y / 2 + i) % 2, 10 + y, if (i % 2 == 0) 3 else 2)
+        listOf(0, 6, 2, 8, 4, 9, 1).forEachIndexed { i, start ->
+            val step = ((p * 11).toInt() + start) % 11
+            val y = 15 + step
+            val drift = (sin(step * 0.7f + i * 1.3f) * 1.4f).roundToInt()
+            val x = 7 + i * 4 + drift
+            light(x, y, if (i % 2 == 0) 3 else 2)
+            if (i % 3 == 0 && y < 25) light(x + 1, y, 1)
         }
     }
 
-    private fun Dots.bolt(p: Float) {
-        val flash = p in 0.5f..0.56f || p in 0.64f..0.8f
-        stamp(BOLT, 8, 9, if (flash) 3 else 2)
+    private fun Dots.bolt(flash: Boolean) {
+        val level = if (flash) 3 else 2
+        stamp(BOLT, 14, 14, level)
+        if (flash) {
+            light(15, 19, 3)
+            light(19, 17, 2)
+        }
     }
 
     private fun Dots.fog(p: Float) {
-        listOf(3, 6, 9, 12).forEachIndexed { i, y ->
-            val shift = (sin(p * TURN + i * 1.6f) * 2).roundToInt()
-            for (x in 3 + shift..16 + shift) if ((x - shift + i * 3) % 9 != 0) light(x, y, if (i % 2 == 0) 2 else 1)
+        listOf(5, 9, 13, 17, 21).forEachIndexed { i, y ->
+            val shift = (sin(p * TURN + i * 1.3f) * 3.2f).roundToInt()
+            val start = 5 + shift
+            val end = 30 + shift
+            for (x in start..end) {
+                if ((x - shift + i * 4) % 13 == 0) continue
+                val edge = minOf(x - start, end - x)
+                val level = when {
+                    edge < 3 -> 1
+                    i % 2 == 0 -> 2
+                    else -> 1
+                }
+                light(x, y, level)
+                if (i % 2 == 0 && edge > 5) light(x, y + 1, 1)
+            }
         }
     }
 
@@ -365,49 +715,83 @@ object DotArt {
         intArrayOf(3, 11, 1, 9),
         intArrayOf(15, 7, 13, 5)
     )
+
     private val RECEIVER = listOf(
-        ".##........",
-        "####.......",
-        "####.......",
-        ".###.......",
-        ".###.......",
-        "..###......",
-        "...###.....",
-        "....####.#.",
-        ".....######",
-        ".......####",
-        "........##."
+        "...333............",
+        "..32223...........",
+        ".3222223..........",
+        ".3222223..........",
+        "..32223...........",
+        "..3223............",
+        "...3223...........",
+        "....3223..........",
+        ".....3223.........",
+        "......3223........",
+        ".......3223.......",
+        "........322333....",
+        ".........322223...",
+        "..........322223..",
+        "...........322223.",
+        "............32223.",
+        ".............333.."
     )
+
     private val PIN = listOf(
-        "..####..",
-        ".######.",
-        "###..###",
-        "##....##",
-        "###..###",
-        ".######.",
-        "..####..",
-        "..####..",
-        "...##...",
-        "...##..."
+        "....333333....",
+        "..3322222233..",
+        ".322233332223.",
+        ".322300003223.",
+        "32230000003223",
+        "32230000003223",
+        "32230000003223",
+        ".322300003223.",
+        ".322233332223.",
+        "..3222222223..",
+        "...32222223...",
+        "....322223....",
+        ".....3223.....",
+        "......33......",
+        "......33......",
+        ".......2......"
     )
+
+    // 28 x 9 sculpted fastback sedan body (wheels are drawn dynamically inside the carved arches).
     private val CAR = listOf(
-        "....######....",
-        "...#..#...#...",
-        "..##..#...##..",
-        "##############",
-        "##############",
-        ".##.######.##.",
-        ".##........##."
+        "........33333333............",
+        "......321111211123..........",
+        ".....32111112111123.........",
+        "....321111112111112333......",
+        "..33333333333333333333333...",
+        ".32222222222222222222222233.",
+        ".322222222222222222222222233",
+        ".222200000222222222000002222",
+        "..1100000001111111000000011."
     )
-    private val SQUARE = listOf("####", "####", "####", "####")
+
     private val CLOUD = listOf(
-        ".....####.....",
-        "...########...",
-        ".###########..",
-        "#############.",
-        "##############",
-        "##############",
-        ".############."
+        "........######..........",
+        "......##########........",
+        ".....############.......",
+        "....###############.....",
+        "..###################...",
+        ".#####################..",
+        "#######################.",
+        "########################",
+        "########################",
+        ".######################.",
+        "..####################.."
     )
-    private val BOLT = listOf("..##", ".##.", "####", "..#.", ".#..", "#...")
+
+    private val BOLT = listOf(
+        "....###.",
+        "...###..",
+        "..###...",
+        ".######.",
+        "....###.",
+        "...##...",
+        "..##....",
+        ".##.....",
+        "##......",
+        "#......."
+    )
 }

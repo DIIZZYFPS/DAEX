@@ -30,10 +30,10 @@ object ToolRegistry {
             "Weather",
             "Uses the internet: sends the place, or roughly where you are, to open-meteo.com",
             false,
-            "Get the weather; without a place, it is for where the user is",
+            "Get the weather and multi-day forecast; without a place, it is for where the user is",
             listOf(
                 Param("place", "City, only if the user named one", false),
-                Param("day", "today, tomorrow or a weekday", false)
+                Param("day", "today, tomorrow, a weekday, or week", false)
             ),
             { "checking the weather" }
         ),
@@ -76,10 +76,13 @@ object ToolRegistry {
         PhoneTool(
             "set_timer",
             "Timers",
-            "Start a timer in your clock app",
+            "A card that starts a timer in your clock app",
             true,
             "Start a countdown timer",
-            listOf(Param("length", "With its unit, such as 12 minutes or 90 seconds")),
+            listOf(
+                Param("length", "With its unit, such as 12 minutes or 90 seconds"),
+                Param("label", "Label", false)
+            ),
             { "setting a timer" }
         ),
         PhoneTool(
@@ -161,7 +164,10 @@ object ToolRegistry {
      */
     fun mayBeAboutThePast(question: String): Boolean = pastCue.containsMatchIn(question)
 
-    private val clockCue = Regex("\\b(timers?|alarms?|wake|remind|count ?down)", RegexOption.IGNORE_CASE)
+    private val clockCue = Regex(
+        "\\b(timers?|alarms?|wake|remind|count ?down|stopwatch|(?:ping|notify|alert|buzz) me)\\b",
+        RegexOption.IGNORE_CASE
+    )
 
     /** Whether `question` asks for an alarm or timer, rather than how long something takes. */
     fun asksForTheClock(question: String): Boolean = clockCue.containsMatchIn(question)

@@ -22,6 +22,7 @@ enum class VoiceState {
  * one, this class registers callbacks on them in its own init to receive the notifications it
  * needs (speaking-state changes, generation-finished) - see each class's own callback docs.
  */
+@Suppress("TooManyFunctions")
 class AudioSessionViewModel(
     private val context: android.content.Context? = null,
     private val chatViewModel: ChatViewModel,
@@ -294,26 +295,32 @@ class AudioSessionViewModel(
         }
     }
 
-    fun toggleVoiceInput(onTextResult: (String) -> Unit) {
+    fun toggleVoiceInput(
+        onTextResult: (String) -> Unit,
+        onPartialResult: (String) -> Unit = {}
+    ) {
         val ctx = context ?: return
-        if (speechManager == null) {
-            speechManager = SpeechManager(
-                context = ctx,
-                onAmplitudeChanged = { setVoiceAmplitude(it) },
-                onResult = { result ->
-                    onTextResult(result)
-                },
-                onStateChanged = { state ->
-                    setVoiceState(state)
-                }
-            )
-        }
-
-        if (_voiceState.value == VoiceState.LISTENING) {
+        if (_voiceState.value == VoiceState.LISTENING || _voiceState.value == VoiceState.PROCESSING) {
             speechManager?.stopListening()
-        } else {
-            speechManager?.startListening()
+            return
         }
+        ttsViewModel.stopPlayback()
+        speechManager?.destroy()
+        speechManager = SpeechManager(
+            context = ctx,
+            onAmplitudeChanged = { setVoiceAmplitude(it) },
+            onResult = { result -> onTextResult(result) },
+            onStateChanged = { state -> setVoiceState(state) },
+            onPartialResult = { partial -> onPartialResult(partial) }
+        )
+        speechManager?.startListening()
+    }
+
+    fun cancelVoiceInput() {
+        speechManager?.destroy()
+        speechManager = null
+        setVoiceAmplitude(0f)
+        setVoiceState(VoiceState.IDLE)
     }
 
     override fun onCleared() {

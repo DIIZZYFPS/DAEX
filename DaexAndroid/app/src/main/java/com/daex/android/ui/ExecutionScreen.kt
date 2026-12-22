@@ -5,10 +5,10 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateColorAsState
@@ -21,7 +21,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -34,18 +33,17 @@ import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daex.android.data.ModelManager
@@ -124,14 +122,12 @@ fun ExecutionScreen(
     val voiceState by audioSessionViewModel.voiceState.collectAsState()
     val voiceAmplitude by audioSessionViewModel.voiceAmplitude.collectAsState()
     val selectedBackend by settingsViewModel.selectedBackend.collectAsState()
-    val suggestedPrompts by chatViewModel.suggestedPrompts.collectAsState()
     val isVoiceSessionActive by audioSessionViewModel.isLiveVoiceActive.collectAsState()
     val isTtsEnabled by ttsViewModel.isTtsEnabled.collectAsState()
     val isTtsDownloaded by ttsViewModel.isTtsDownloaded.collectAsState()
     val speakingMessageId by ttsViewModel.speakingMessageId.collectAsState()
     
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
 
     val listState = rememberLazyListState()
     var autoScrollEnabled by remember { mutableStateOf(true) }
@@ -240,16 +236,36 @@ fun ExecutionScreen(
 
     var inputText by remember { mutableStateOf("") }
 
+    val startVoiceAssistant = {
+        val speakReplies = isTtsEnabled && isTtsDownloaded
+        audioSessionViewModel.toggleVoiceInput(
+            onTextResult = { recognized ->
+                val clean = recognized.trim()
+                if (clean.isNotEmpty() && modelStatus == ModelStatus.READY && !isGenerating) {
+                    inputText = ""
+                    chatViewModel.submitPrompt(clean, speakReply = speakReplies)
+                }
+            },
+            onPartialResult = { partial -> inputText = partial }
+        )
+    }
+
+    BackHandler(enabled = voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING) {
+        audioSessionViewModel.cancelVoiceInput()
+    }
+
     val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
             settingsViewModel.triggerHapticFeedback(context)
-            audioSessionViewModel.startLiveVoiceSession { recognizedText ->
-                inputText = recognizedText
-            }
+            startVoiceAssistant()
         } else {
-            android.widget.Toast.makeText(context, "Microphone permission is required for voice mode.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(
+                context,
+                "Microphone permission is required for voice input.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -557,19 +573,16 @@ fun ExecutionScreen(
             }
 
             Box(modifier = Modifier.weight(1f)) {
-                Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - liveOverlayAlpha }) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     if (messages.isEmpty()) {
-                        SuggestedPrompts(
-                            prompts = suggestedPrompts,
-                            onSelectPrompt = {
-                                settingsViewModel.triggerHapticFeedback(context)
-                                if (isModelReady && !isGenerating) {
-                                    chatViewModel.submitPrompt(it)
-                                } else if (!isModelReady) {
-                                    (currentModel ?: selectedModel).let { model -> settingsViewModel.loadModel(model) }
-                                }
-                            }
-                        )
+                        val emptySubtitle = when (modelStatus) {
+                            ModelStatus.READY -> "ICARUS is ready"
+                            ModelStatus.LOADING -> "loading the engine…"
+                            ModelStatus.DOWNLOADING -> "downloading engine · $downloadProgress%"
+                            ModelStatus.ERROR -> errorMessage ?: "engine error"
+                            else -> "choose an engine to begin"
+                        }
+                        EmptyChatHero(subtitle = emptySubtitle)
                     } else {
                         val visibleMessages = messages.filter { !it.content.startsWith(COMPACTION_PREFIX) }
                         val lastModelId = visibleMessages.lastOrNull { it.role == "model" }?.id
@@ -589,8 +602,25 @@ fun ExecutionScreen(
                         }
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 120.dp, top = 16.dp)
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    val fadePx = 16.dp.toPx().coerceAtMost(size.height)
+                                    if (fadePx > 0f) {
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(Color.Transparent, Color.Black),
+                                                startY = 0f,
+                                                endY = fadePx
+                                            ),
+                                            size = Size(size.width, fadePx),
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                    }
+                                },
+                            contentPadding = PaddingValues(bottom = 16.dp, top = 16.dp)
                         ) {
                             items(rows) { group ->
                                 val msg = group.first()
@@ -613,8 +643,8 @@ fun ExecutionScreen(
                                     },
                                     onChoose = { card -> chatViewModel.chooseOnCard(msg, card) },
                                     isSpeaking = msg.id == speakingMessageId,
-                                    onSpeak = if (isVoiceSessionActive || msg.role != "model") null else {
-                                        { ttsViewModel.speakMessage(msg, isVoiceSessionActive) }
+                                    onSpeak = if (msg.role != "model") null else {
+                                        { ttsViewModel.speakMessage(msg, false) }
                                     },
                                     onTogglePin = if (msg.role == "user" || msg.role == "model") {
                                         { chatViewModel.togglePin(msg) }
@@ -625,349 +655,231 @@ fun ExecutionScreen(
                         }
                     }
                 }
+            }
 
-                Box(modifier = Modifier.align(Alignment.Center).offset(y = (-80).dp)) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = isVoiceSessionActive,
-                        enter = fadeIn(animationSpec = tween(500)),
-                        exit  = fadeOut(animationSpec = tween(350))
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            // DIIZZY: Replaced Crossfade with the Ephemeral Telemetry Ticker
-                            val telemetryState = when (voiceState) {
-                                VoiceState.SPEAKING   -> "speaking"
-                                VoiceState.PROCESSING -> "thinking"
-                                VoiceState.LISTENING  -> "listening"
-                                else                  -> "starting"
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 14.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (attachedFiles.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(attachedFiles.size) { index ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(DaexTheme.colors.primary.copy(alpha = 0.12f))
+                                        .border(
+                                            HAIRLINE_DP.dp,
+                                            DaexTheme.colors.primary.copy(alpha = 0.3f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    BasicText(
+                                        text = attachedFiles[index],
+                                        style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.primary)
+                                    )
+                                }
                             }
-                            
-                            TelemetryTicker(systemState = telemetryState)
+                        }
+                    } else if (isVectorizing) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = DaexTheme.colors.warning,
+                                strokeWidth = 2.dp
+                            )
+                            BasicText(
+                                text = "indexing file",
+                                style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning)
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isReasoningEnabled) {
+                                    DaexTheme.colors.primary.copy(alpha = 0.15f)
+                                } else {
+                                    DaexTheme.colors.onSurface.copy(alpha = 0.08f)
+                                }
+                            )
+                            .border(
+                                HAIRLINE_DP.dp,
+                                if (isReasoningEnabled) DaexTheme.colors.primary else hairline(),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                settingsViewModel.triggerHapticFeedback(context)
+                                settingsViewModel.toggleReasoning()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isReasoningEnabled) {
+                                            DaexTheme.colors.primary
+                                        } else {
+                                            DaexTheme.colors.onSurface.copy(alpha = 0.4f)
+                                        }
+                                    )
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            BasicText(
+                                text = if (isReasoningEnabled) "reasoning" else "fast",
+                                style = DaexTheme.typography.mono.copy(
+                                    color = if (isReasoningEnabled) {
+                                        DaexTheme.colors.primary
+                                    } else {
+                                        DaexTheme.colors.tones.tool
+                                    },
+                                    fontSize = 10.sp
+                                )
+                            )
                         }
                     }
                 }
 
-                Column(
+                val isDictating = voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING
+                Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
+                        .heightIn(min = 52.dp, max = 200.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(DaexTheme.colors.surface.copy(alpha = 0.92f))
+                        .drawBehind {
+                            if (voiceModeProgress > 0f) {
+                                drawVoiceWaveform(
+                                    phase = wavePhase,
+                                    amplitude = smoothedAmplitude.coerceAtLeast(0.15f),
+                                    color = auraColor,
+                                    alpha = voiceModeProgress
+                                )
+                            }
+                        }
+                        .border(
+                            width = if (isDictating) 1.dp else HAIRLINE_DP.dp,
+                            color = if (isDictating) auraColor.copy(alpha = 0.65f) else hairline(),
+                            shape = RoundedCornerShape(28.dp)
+                        )
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                        horizontalArrangement = Arrangement.End
+                        modifier = Modifier.fillMaxWidth().padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isReasoningEnabled) DaexTheme.colors.primary.copy(alpha=0.15f) else DaexTheme.colors.onSurface.copy(alpha=0.1f))
-                                .border(0.5.dp, if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.2f), RoundedCornerShape(16.dp))
-                                .clickable {
-                                    settingsViewModel.triggerHapticFeedback(context)
-                                    settingsViewModel.toggleReasoning()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        DaexButton(
+                            onClick = {
+                                settingsViewModel.triggerHapticFeedback(context)
+                                documentLibraryVisible = true
+                            },
+                            enabled = !isGenerating && !isVectorizing && isModelReady && !isDictating,
+                            modifier = Modifier.size(40.dp),
+                            backgroundColor = Color.Transparent,
+                            useDefaultPadding = false,
+                            shape = CircleShape
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.4f)))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                BasicText(text = if (isReasoningEnabled) "reasoning" else "fast", style = DaexTheme.typography.mono.copy(color = if (isReasoningEnabled) DaexTheme.colors.primary else DaexTheme.colors.onSurface.copy(alpha=0.6f), fontSize = 10.sp))
-                            }
+                            BasicText(
+                                text = "+",
+                                style = DaexTheme.typography.body1.copy(
+                                    color = DaexTheme.colors.tones.soft,
+                                    fontSize = 20.sp
+                                )
+                            )
                         }
-                    }
-
-                    if (attachedFiles.isNotEmpty()) {
-                        LazyRow(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(attachedFiles.size) { index ->
-                                Box(
-                                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(DaexTheme.colors.primary.copy(alpha = 0.12f)).border(0.5.dp, DaexTheme.colors.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    BasicText(text = attachedFiles[index], style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.primary))
-                                }
-                            }
+                        val placeholderText = when {
+                            !isModelReady -> "engine not loaded"
+                            voiceState == VoiceState.LISTENING -> "listening… tap stop to send"
+                            voiceState == VoiceState.PROCESSING -> "transcribing…"
+                            else -> "ask ICARUS"
                         }
-                    }
- 
-                    if (isVectorizing) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), color = DaexTheme.colors.warning, strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            BasicText(text = "indexing file", style = DaexTheme.typography.caption.copy(color = DaexTheme.colors.warning))
-                        }
-                    }
- 
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
-                        val maxBarWidth = maxWidth
-                        
-                        // DIIZZY: Stateful visual tracking to avoid coroutine/allocation overhead during active drag
-                        var isDragging by remember { mutableStateOf(false) }
-                        var rawDragOffset by remember { mutableFloatStateOf(0f) }
-                        val dragOffset = remember { Animatable(0f) }
-                        val maxDragDistancePx = with(LocalDensity.current) { 150.dp.toPx() }
-
-                        val currentOffset = if (isDragging) rawDragOffset else dragOffset.value
-
-                        val currentIsVoiceSessionActive by rememberUpdatedState(isVoiceSessionActive)
-                        val currentIsGenerating by rememberUpdatedState(isGenerating)
-                        val currentIsModelReady by rememberUpdatedState(isModelReady)
-                        val currentIsTtsEnabled by rememberUpdatedState(isTtsEnabled)
-                        val currentIsTtsDownloaded by rememberUpdatedState(isTtsDownloaded)
-
-                        LaunchedEffect(isVoiceSessionActive) {
-                            if (!isVoiceSessionActive) {
-                                dragOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                rawDragOffset = 0f
-                            }
-                        }
-
-                        val dragProgress = if (maxDragDistancePx > 0f) {
-                            (kotlin.math.abs(currentOffset) / maxDragDistancePx).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-
-                        val transitionProgress by animateFloatAsState(
-                            targetValue = if (isVoiceSessionActive) 1f else 0f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "transition_progress"
+                        DaexTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = placeholderText,
+                            enabled = !isGenerating && isModelReady && !isDictating,
+                            backgroundColor = Color.Transparent,
+                            minLines = 1,
+                            maxLines = 6
                         )
 
-                        val dragShrunkWidth = maxBarWidth + with(LocalDensity.current) { currentOffset.toDp() }
-                        val barWidth = dragShrunkWidth + (120.dp - dragShrunkWidth) * transitionProgress
+                        Spacer(modifier = Modifier.width(6.dp))
 
-                        Box(
-                            modifier = Modifier
-                                .width(barWidth)
-                                .heightIn(min = 52.dp, max = 200.dp)
-                                .align(Alignment.Center)
-                                .pointerInput(Unit) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = {
-                                            if (!currentIsVoiceSessionActive && currentIsModelReady && !currentIsGenerating && (!currentIsTtsEnabled || currentIsTtsDownloaded)) {
-                                                isDragging = true
-                                                rawDragOffset = dragOffset.value
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            if (isDragging) {
-                                                isDragging = false
-                                                coroutineScope.launch {
-                                                    dragOffset.snapTo(rawDragOffset)
-                                                    dragOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                                }
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            if (isDragging) {
-                                                isDragging = false
-                                                coroutineScope.launch {
-                                                    dragOffset.snapTo(rawDragOffset)
-                                                    if (rawDragOffset < -maxDragDistancePx * 0.6f && currentIsModelReady && !currentIsGenerating && (!currentIsTtsEnabled || currentIsTtsDownloaded)) {
-                                                        dragOffset.animateTo(-maxDragDistancePx, tween(200))
-                                                        val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)
-                                                        if (permissionCheck == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                                            settingsViewModel.triggerHapticFeedback(context)
-                                                            audioSessionViewModel.startLiveVoiceSession { recognizedText -> inputText = recognizedText }
-                                                        } else {
-                                                            recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                                            dragOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                                        }
-                                                    } else {
-                                                        dragOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            if (currentIsVoiceSessionActive) {
-                                                if (dragAmount > 10f) {
-                                                    change.consume()
-                                                    settingsViewModel.triggerHapticFeedback(context)
-                                                    audioSessionViewModel.stopLiveVoiceSession()
-                                                }
-                                            } else {
-                                                if (isDragging && currentIsModelReady && !currentIsGenerating && (!currentIsTtsEnabled || currentIsTtsDownloaded)) {
-                                                    change.consume()
-                                                    rawDragOffset = (rawDragOffset + dragAmount).coerceIn(-maxDragDistancePx, 0f)
-                                                    // DIIZZY: Trigger immediately on pull when crossing 95% threshold
-                                                    if (rawDragOffset <= -maxDragDistancePx * 0.95f) {
-                                                        isDragging = false
-                                                        coroutineScope.launch {
-                                                            dragOffset.snapTo(rawDragOffset)
-                                                            dragOffset.animateTo(-maxDragDistancePx, tween(150))
-                                                            val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)
-                                                            if (permissionCheck == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                                                settingsViewModel.triggerHapticFeedback(context)
-                                                                audioSessionViewModel.startLiveVoiceSession { recognizedText -> inputText = recognizedText }
-                                                            } else {
-                                                                recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                                                dragOffset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                        val actionActive = isGenerating || isDictating || isModelReady
+                        DaexButton(
+                            onClick = {
+                                settingsViewModel.triggerHapticFeedback(context)
+                                when {
+                                    isGenerating -> {
+                                        chatViewModel.cancelGeneration()
+                                        val lastUserMsg = messages.lastOrNull { it.role == "user" }
+                                        if (lastUserMsg != null) inputText = lastUserMsg.content
+                                    }
+                                    isDictating -> startVoiceAssistant()
+                                    inputText.isNotBlank() -> {
+                                        chatViewModel.submitPrompt(inputText)
+                                        inputText = ""
+                                    }
+                                    else -> {
+                                        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                            context,
+                                            android.Manifest.permission.RECORD_AUDIO
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            startVoiceAssistant()
+                                        } else {
+                                            recordAudioPermissionLauncher.launch(
+                                                android.Manifest.permission.RECORD_AUDIO
+                                            )
                                         }
-                                    )
+                                    }
                                 }
+                            },
+                            enabled = actionActive,
+                            modifier = Modifier.size(44.dp),
+                            backgroundColor = when {
+                                isGenerating || isDictating -> DaexTheme.colors.primary
+                                !isModelReady -> DaexTheme.colors.primary.copy(alpha = 0.14f)
+                                else -> DaexTheme.colors.primary
+                            },
+                            useDefaultPadding = false,
+                            shape = CircleShape
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .graphicsLayer {
-                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                            renderEffect = android.graphics.RenderEffect.createBlurEffect(20f, 20f, android.graphics.Shader.TileMode.DECAL).asComposeRenderEffect()
-                                        }
+                            when {
+                                isGenerating || voiceState == VoiceState.LISTENING ->
+                                    DaexStopIcon(color = DaexTheme.colors.onPrimary, modifier = Modifier.size(16.dp))
+                                voiceState == VoiceState.PROCESSING -> DaexLoader(size = 24.dp)
+                                else -> Crossfade(targetState = inputText.isBlank(), label = "morph_button") { empty ->
+                                    val iconColor = if (!isModelReady) {
+                                        DaexTheme.colors.primary.copy(alpha = 0.35f)
+                                    } else {
+                                        DaexTheme.colors.onPrimary
                                     }
-                                    .background(DaexTheme.colors.background.copy(alpha = 0.85f))
-                                    .drawBehind {
-                                        // Draw drag progress glow
-                                        if (dragProgress > 0f) {
-                                            val glowColor = auraColor.copy(alpha = dragProgress * 0.25f)
-                                            drawRoundRect(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(glowColor, Color.Transparent),
-                                                    center = Offset(size.width * (1f - dragProgress), size.height / 2f),
-                                                    radius = size.width * 0.5f
-                                                ),
-                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx(), 28.dp.toPx())
-                                            )
-                                        }
-
-                                        val waveAlpha = if (isVoiceSessionActive) 1f else voiceModeProgress
-                                        if (waveAlpha > 0f) {
-                                            val activeAmplitude = if (isVoiceSessionActive && (voiceState == VoiceState.PROCESSING || isGenerating)) {
-                                                0.15f + 0.1f * kotlin.math.sin(wavePhase * 2.0f)
-                                            } else {
-                                                smoothedAmplitude
-                                            }
-                                            drawVoiceWaveform(
-                                                phase = wavePhase,
-                                                amplitude = activeAmplitude,
-                                                color = auraColor,
-                                                alpha = waveAlpha
-                                            )
-                                        }
-                                    }
-                                    .border(
-                                        width = if (isVoiceSessionActive) 1.dp else (0.5.dp + (1.dp * dragProgress).coerceAtMost(1.dp)),
-                                        color = if (isVoiceSessionActive) {
-                                            auraColor.copy(alpha = 0.6f)
-                                        } else {
-                                            lerp(
-                                                DaexTheme.colors.onSurface.copy(alpha = 0.15f),
-                                                auraColor.copy(alpha = 0.6f),
-                                                dragProgress
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(28.dp)
-                                    )
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val textFieldWeight = (1f - transitionProgress).coerceAtLeast(0.001f)
-
-                                Row(
-                                    modifier = Modifier
-                                        .weight(textFieldWeight)
-                                        // DIIZZY: Layout freeze to prevent text squishing on compress
-                                        .requiredWidth(maxBarWidth - 64.dp)
-                                        .graphicsLayer {
-                                            alpha = (1f - transitionProgress).coerceIn(0f, 1f)
-                                        },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    DaexButton(
-                                        onClick = { settingsViewModel.triggerHapticFeedback(context); documentLibraryVisible = true },
-                                        enabled = !isGenerating && !isVectorizing && isModelReady && transitionProgress < 0.5f,
-                                        modifier = Modifier.size(36.dp),
-                                        backgroundColor = Color.Transparent,
-                                        useDefaultPadding = false,
-                                        shape = CircleShape
-                                    ) {
-                                        BasicText(text = "+", style = DaexTheme.typography.body1.copy(color = DaexTheme.colors.primary, fontSize = 18.sp))
-                                    }
-                                    val placeholderText = when {
-                                        !isModelReady -> "engine not loaded"
-                                        voiceState == VoiceState.LISTENING -> "listening"
-                                        voiceState == VoiceState.PROCESSING -> "transcribing"
-                                        isTtsEnabled && !isTtsDownloaded -> "download the voice engine in settings first"
-                                        else -> "ask ICARUS"
-                                    }
-                                    DaexTextField(
-                                        value = inputText,
-                                        onValueChange = { inputText = it },
-                                        modifier = Modifier.weight(1f),
-                                        placeholder = placeholderText,
-                                        enabled = !isGenerating && isModelReady && voiceState != VoiceState.LISTENING && transitionProgress < 0.5f,
-                                        backgroundColor = Color.Transparent,
-                                        minLines = 1,
-                                        maxLines = 6
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp * (1f - transitionProgress)))
-
-                                Box(
-                                    modifier = Modifier
-                                        .graphicsLayer {
-                                            alpha = (1f - transitionProgress).coerceIn(0f, 1f)
-                                            // DIIZZY: Subtle visual shift for gesture pull feeling
-                                            translationX = -dragProgress * 12.dp.toPx()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    DaexButton(
-                                        onClick = {
-                                            if (isGenerating) {
-                                                settingsViewModel.triggerHapticFeedback(context)
-                                                chatViewModel.cancelGeneration()
-                                                val lastUserMsg = messages.lastOrNull { it.role == "user" }
-                                                if (lastUserMsg != null) inputText = lastUserMsg.content
-                                            } else if (inputText.isNotEmpty()) {
-                                                settingsViewModel.triggerHapticFeedback(context)
-                                                chatViewModel.submitPrompt(inputText)
-                                                inputText = ""
-                                            } else if (!isTtsEnabled || isTtsDownloaded) {
-                                                settingsViewModel.triggerHapticFeedback(context)
-                                                val permissionCheck = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)
-                                                if (permissionCheck == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                                    audioSessionViewModel.startLiveVoiceSession { recognizedText -> inputText = recognizedText }
-                                                } else {
-                                                    recordAudioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                                }
-                                            } else {
-                                                settingsViewModel.triggerHapticFeedback(context)
-                                                android.widget.Toast.makeText(context, "TTS voice engine is not downloaded yet. Please download it in Settings.", android.widget.Toast.LENGTH_LONG).show()
-                                            }
-                                        },
-                                        enabled = (isGenerating || isModelReady) && (isGenerating || inputText.isNotEmpty() || (!isVoiceSessionActive && voiceState != VoiceState.PROCESSING)) && transitionProgress < 0.5f,
-                                        modifier = Modifier.size(44.dp),
-                                        backgroundColor = if (isVoiceSessionActive) Color.Transparent else if (isGenerating) DaexTheme.colors.primary else if (!isModelReady) DaexTheme.colors.primary.copy(alpha = 0.1f) else DaexTheme.colors.primary,
-                                        useDefaultPadding = false,
-                                        shape = CircleShape
-                                    ) {
-                                        if (isGenerating) {
-                                            DaexStopIcon(color = DaexTheme.colors.onPrimary, modifier = Modifier.size(16.dp))
-                                        } else if (voiceState == VoiceState.PROCESSING) {
-                                            DaexLoader(size = 28.dp)
-                                        } else {
-                                            Crossfade(targetState = inputText.isEmpty(), label = "morph_button") { isEmpty ->
-                                                if (isEmpty) {
-                                                    val micBlocked = !isModelReady || (isTtsEnabled && !isTtsDownloaded)
-                                                    DaexMicIcon(color = if (isVoiceSessionActive) DaexTheme.colors.primary else if (micBlocked) DaexTheme.colors.primary.copy(alpha = 0.3f) else DaexTheme.colors.onPrimary, modifier = Modifier.size(18.dp))
-                                                } else {
-                                                    DaexSendIcon(color = if (!isModelReady) DaexTheme.colors.primary.copy(alpha = 0.3f) else DaexTheme.colors.onPrimary, modifier = Modifier.size(16.dp))
-                                                }
-                                            }
-                                        }
+                                    if (empty) {
+                                        DaexMicIcon(color = iconColor, modifier = Modifier.size(18.dp))
+                                    } else {
+                                        DaexSendIcon(color = iconColor, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -976,8 +888,6 @@ fun ExecutionScreen(
                 }
             }
         }
-
-        var memoryEditorVisible by remember { mutableStateOf(false) }
 
         EnginePicker(
             visible = selectorVisible,
@@ -997,21 +907,9 @@ fun ExecutionScreen(
             onUsePrompt = { msg ->
                 onSavedPromptsClose()
                 settingsViewModel.triggerHapticFeedback(context)
-                if (isModelReady && !isGenerating) {
-                    chatViewModel.clearMessages()
-                    chatViewModel.submitPrompt(msg.content)
-                } else if (!isModelReady) {
-                    (currentModel ?: selectedModel).let { model -> settingsViewModel.loadModel(model) }
-                }
+                inputText = msg.content
             },
             onUnpin = { msg -> chatViewModel.togglePin(msg) }
-        )
-
-        MemoryEditorModal(
-            visible = memoryEditorVisible,
-            onClose = { memoryEditorVisible = false },
-            initialContent = chatViewModel.coreMemoryText.collectAsState().value,
-            onSave = { chatViewModel.saveCoreMemory(it); memoryEditorVisible = false }
         )
 
         DocumentLibraryModal(
@@ -1022,6 +920,39 @@ fun ExecutionScreen(
             onToggleAttachment = { chatViewModel.toggleAttachedFile(it) },
             onDeleteFromLibrary = { chatViewModel.deleteUploadedFile(it) },
             onUploadNew = { filePickerLauncher.launch("*/*") }
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun EmptyChatHero(subtitle: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        DaexLogo(size = 80.dp, ambient = true)
+        Spacer(modifier = Modifier.height(16.dp))
+        BasicText(
+            text = "Welcome to D A E X",
+            style = DaexTheme.typography.h2.copy(
+                color = DaexTheme.colors.onBackground,
+                fontSize = 22.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                letterSpacing = 3.sp
+            )
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        BasicText(
+            text = subtitle,
+            style = DaexTheme.typography.body1.copy(
+                color = DaexTheme.colors.onBackground.copy(alpha = 0.5f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                lineHeight = 22.sp
+            )
         )
     }
 }

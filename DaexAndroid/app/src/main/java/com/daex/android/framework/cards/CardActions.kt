@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.telephony.PhoneNumberUtils
@@ -22,6 +23,7 @@ import com.daex.android.framework.cards.ActionCard.Kind
 import com.daex.android.framework.cards.ActionCard.State
 import com.daex.android.framework.tools.Maps
 import com.daex.android.framework.tools.RuntimePermissions
+import com.daex.android.framework.tools.ToolTimes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +54,7 @@ class CardActions(
         return card.copy(route = card.route?.let { maps.withTrip(it, mode) })
     }
 
+    @Suppress("CyclomaticComplexMethod") // one branch per card kind
     override suspend fun perform(card: ActionCard): ActionCard = try {
         when (card.kind) {
             Kind.CALL -> call(card)
@@ -72,6 +75,7 @@ class CardActions(
             )
             Kind.RIDE -> ride(card)
             Kind.EVENT -> open(card, event(card), "Opened your calendar with the event filled in. Save it there.")
+            Kind.TIMER -> timer(card)
             Kind.WEATHER -> card
             Kind.APP -> openApp(card)
             Kind.MEDIA -> open(
@@ -177,7 +181,30 @@ class CardActions(
     }
 
     @Suppress("ReturnCount")
-    private fun ride(card: ActionCard): ActionCard {
+    private fun timer(card: ActionCard): ActionCard {
+        val seconds = card.value.toIntOrNull() ?: ToolTimes.length(card.title)
+            ?: return card.failed("Couldn't read that timer length.")
+        val label = card.detail.trim()
+        fun timerIntent(skipUi: Boolean) = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, skipUi)
+            .apply { if (label.isNotEmpty()) putExtra(AlarmClock.EXTRA_MESSAGE, label) }
+        val duration = ToolTimes.sayLength(seconds)
+        val started = "Timer set for $duration in your clock app."
+        val opened = "Opened your clock app with a timer for $duration."
+        return try {
+            context.startActivity(timerIntent(skipUi = true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            card.done(started)
+        } catch (_: SecurityException) {
+            // Some OEM clock apps block silent EXTRA_SKIP_UI; fall back to opening the clock UI.
+            open(card, timerIntent(skipUi = false), opened)
+        } catch (_: ActivityNotFoundException) {
+            open(card, timerIntent(skipUi = false), opened)
+        }
+    }
+
+    @Suppress("ReturnCount")
+    private suspend fun ride(card: ActionCard): ActionCard {
         val destination = card.title
         if (card.picked?.value == WAYMO) {
             val waymo = context.packageManager.getLaunchIntentForPackage(WAYMO)
@@ -187,11 +214,23 @@ class CardActions(
                 .setPrimaryClip(ClipData.newPlainText("destination", destination))
             return open(card, waymo, "Opened Waymo and copied $destination. Paste it there, then book.")
         }
+        // Uber Universal Links prefill reliably when dropoff coordinates are included; geocode first
+        // and fall back to text-only if offline or unresolved.
+        val resolved = runCatching { maps.find(destination, null) }.getOrNull()
         val link = Uri.parse("https://m.uber.com/ul/").buildUpon()
             .appendQueryParameter("action", "setPickup")
             .appendQueryParameter("pickup", "my_location")
-            .appendQueryParameter("dropoff[nickname]", destination)
-            .appendQueryParameter("dropoff[formatted_address]", destination)
+            .apply {
+                if (resolved != null) {
+                    appendQueryParameter("dropoff[latitude]", resolved.spot.latitude.toString())
+                    appendQueryParameter("dropoff[longitude]", resolved.spot.longitude.toString())
+                    appendQueryParameter("dropoff[nickname]", resolved.spot.name.ifBlank { destination })
+                    appendQueryParameter("dropoff[formatted_address]", resolved.address.ifBlank { destination })
+                } else {
+                    appendQueryParameter("dropoff[nickname]", destination)
+                    appendQueryParameter("dropoff[formatted_address]", destination)
+                }
+            }
             .build()
         return open(card, Intent(Intent.ACTION_VIEW, link), "Opened Uber to $destination. Check it and book there.")
     }

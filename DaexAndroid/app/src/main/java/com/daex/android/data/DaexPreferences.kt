@@ -58,6 +58,7 @@ class DaexPreferences(private val context: Context) {
 
         // DAEX Desk: where the desktop's Portal is (a MagicDNS name or Tailscale address).
         val DESK_ADDRESS = stringPreferencesKey("desk_address")
+        val DESK_ADDRESSES = stringPreferencesKey("desk_addresses")
 
         // Bundled system document (assets/about_daex.md) used to ground cold-start suggested
         // prompts in real RAG retrieval instead of a blind, context-less model guess. Bump
@@ -205,8 +206,45 @@ class DaexPreferences(private val context: Context) {
         preferences[DESK_ADDRESS].orEmpty()
     }
 
+    val deskAddressesFlow: Flow<List<String>> = context.dataStore.data.map { preferences ->
+        val saved = preferences[DESK_ADDRESSES].orEmpty()
+            .split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val current = preferences[DESK_ADDRESS].orEmpty().trim()
+        if (current.isNotEmpty() && saved.none { it.equals(current, ignoreCase = true) }) {
+            listOf(current) + saved
+        } else {
+            saved
+        }
+    }
+
     suspend fun setDeskAddress(address: String) {
-        context.dataStore.edit { preferences -> preferences[DESK_ADDRESS] = address.trim() }
+        val clean = address.trim()
+        context.dataStore.edit { preferences ->
+            preferences[DESK_ADDRESS] = clean
+            if (clean.isNotEmpty()) {
+                val existing = preferences[DESK_ADDRESSES].orEmpty()
+                    .split("\n")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.equals(clean, ignoreCase = true) }
+                preferences[DESK_ADDRESSES] = (listOf(clean) + existing).joinToString("\n")
+            }
+        }
+    }
+
+    suspend fun removeDeskAddress(address: String) {
+        val clean = address.trim()
+        context.dataStore.edit { preferences ->
+            val remaining = preferences[DESK_ADDRESSES].orEmpty()
+                .split("\n")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals(clean, ignoreCase = true) }
+            preferences[DESK_ADDRESSES] = remaining.joinToString("\n")
+            if (preferences[DESK_ADDRESS].orEmpty().trim().equals(clean, ignoreCase = true)) {
+                preferences[DESK_ADDRESS] = remaining.firstOrNull().orEmpty()
+            }
+        }
     }
 
     suspend fun setLastSeenVersion(version: String) {

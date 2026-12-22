@@ -17,10 +17,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daex.android.ui.theme.DaexTheme
 
+@Suppress("FunctionNaming")
 @Composable
 fun SuggestedPrompts(
     prompts: List<String>,
-    onSelectPrompt: (String) -> Unit
+    onSelectPrompt: (String) -> Unit,
+    subtitle: String = "ICARUS is ready"
 ) {
 
     Column(
@@ -49,7 +51,7 @@ fun SuggestedPrompts(
         Spacer(modifier = Modifier.height(8.dp))
         
         BasicText(
-            text = "ICARUS is ready",
+            text = subtitle,
             style = DaexTheme.typography.body1.copy(
                 color = DaexTheme.colors.onBackground.copy(alpha = 0.5f),
                 textAlign = TextAlign.Center,

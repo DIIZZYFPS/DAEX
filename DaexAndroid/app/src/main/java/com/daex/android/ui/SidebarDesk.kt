@@ -204,11 +204,12 @@ internal fun StateMark(session: DeskSession) {
 private const val BREATH_LOW = 0.3f
 private const val BREATH_MS = 900
 
-/** Which desktop this is and whether it's reached; tap to change it. */
+/** Which desktop this is and whether it's reached; tap to switch or add one. */
 @Composable
 internal fun DeskAddressRow(deskViewModel: DeskViewModel, onClose: () -> Unit) {
     val link by deskViewModel.link.collectAsState()
     val address by deskViewModel.address.collectAsState()
+    val saved by deskViewModel.savedAddresses.collectAsState()
     val tones = DaexTheme.colors.tones
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -228,7 +229,10 @@ internal fun DeskAddressRow(deskViewModel: DeskViewModel, onClose: () -> Unit) {
             style = DaexTheme.typography.mono.copy(color = tones.tool, fontSize = 12.sp),
             modifier = Modifier.weight(1f)
         )
-        BasicText("change", style = DaexTheme.typography.mono.copy(color = tones.soft, fontSize = 12.sp))
+        BasicText(
+            if (saved.size > 1) "switch" else "change",
+            style = DaexTheme.typography.mono.copy(color = tones.soft, fontSize = 12.sp)
+        )
     }
 }
 

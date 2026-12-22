@@ -232,8 +232,9 @@ class HarnessBench {
                     shown.append(it)
                 }
             ).cards.forEach {
+                val extra = if (it.kind == ActionCard.Kind.TIMER) "LENGTH=${it.value}," else ""
                 cards += "${it.state} ${it.kind} ${it.title} ${it.detail} ${it.picked?.value.orEmpty()} " +
-                    "${it.text.orEmpty()} ${it.outcome}"
+                    "$extra ${it.text.orEmpty()} ${it.outcome}"
             }
         }.exceptionOrNull()
         val everything = (context.opened + cards).joinToString(" | ")

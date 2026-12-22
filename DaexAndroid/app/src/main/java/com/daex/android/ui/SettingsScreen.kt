@@ -38,6 +38,7 @@ private enum class SettingsPage(val title: String) {
     ALL("settings"),
     ANSWERS("answers"),
     INSTRUCTIONS("your instructions"),
+    MEMORY("memory"),
     TOOLS("tools"),
     VOICE("voice"),
     LOOK("look and feel"),
@@ -90,6 +91,7 @@ fun SettingsScreen(
                     }
                     SettingsPage.ANSWERS -> AnswersPage(settingsViewModel)
                     SettingsPage.INSTRUCTIONS -> InstructionsPage(settingsViewModel)
+                    SettingsPage.MEMORY -> MemoryPage(chatViewModel)
                     SettingsPage.TOOLS -> ToolsPage(settingsViewModel)
                     SettingsPage.VOICE -> VoicePage(ttsViewModel, settingsViewModel)
                     SettingsPage.LOOK -> LookPage(settingsViewModel)
@@ -115,8 +117,6 @@ private fun IcarusLinks(
     val speaks by ttsViewModel.isTtsEnabled.collectAsState()
     val voice by ttsViewModel.ttsVoiceId.collectAsState()
     val temperature by settingsViewModel.inferenceTemperature.collectAsState()
-    val memory by chatViewModel.coreMemoryText.collectAsState()
-    var editingMemory by rememberSaveable { mutableStateOf(false) }
 
     SectionLabel("ICARUS on this phone")
     Group {
@@ -125,23 +125,13 @@ private fun IcarusLinks(
         }
         LinkRow("memory", "what he remembers about you") {
             chatViewModel.loadCoreMemory()
-            editingMemory = true
+            onOpen(SettingsPage.MEMORY)
         }
         val tools = ToolRegistry.ALL.count { it.name !in disabled }
         LinkRow("tools", value = if (toolsOn) "$tools on" else "off") { onOpen(SettingsPage.TOOLS) }
         LinkRow("voice", value = if (speaks) voiceName(voice) else "off") { onOpen(SettingsPage.VOICE) }
         LinkRow("answers", value = warmth(temperature)) { onOpen(SettingsPage.ANSWERS) }
     }
-
-    MemoryEditorModal(
-        visible = editingMemory,
-        onClose = { editingMemory = false },
-        initialContent = memory,
-        onSave = {
-            chatViewModel.saveCoreMemory(it)
-            editingMemory = false
-        }
-    )
 }
 
 @Composable

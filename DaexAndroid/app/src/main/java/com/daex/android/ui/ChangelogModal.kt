@@ -145,15 +145,19 @@ fun ChangelogModal(
                             val trimmed = line.trim()
                             when {
                                 trimmed.startsWith("# ") -> {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    BasicText(
-                                        text = trimmed.substring(2),
-                                        style = DaexTheme.typography.h1.copy(
-                                            color = DaexTheme.colors.onBackground,
-                                            fontSize = 18.sp
+                                    // Skip top "# Changelog" heading when the modal title already says "changelog".
+                                    val heading = trimmed.substring(2).trim()
+                                    if (sinceVersion != null || !heading.equals("changelog", ignoreCase = true)) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        BasicText(
+                                            text = trimmed.substring(2),
+                                            style = DaexTheme.typography.h1.copy(
+                                                color = DaexTheme.colors.onBackground,
+                                                fontSize = 18.sp
+                                            )
                                         )
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                    }
                                 }
                                 trimmed.startsWith("## ") -> {
                                     Spacer(modifier = Modifier.height(12.dp))

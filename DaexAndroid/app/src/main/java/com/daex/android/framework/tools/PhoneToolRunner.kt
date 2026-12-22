@@ -53,13 +53,14 @@ class PhoneToolRunner(
             ?: return ToolResult(
                 "error: there is no tool called $name. Answer without it, or use: ${tools.joinToString { it.name }}."
             )
-        val args = ToolArgs(arguments)
+        val normalized = normalizeArgs(name, arguments)
+        val args = ToolArgs(normalized)
         val missing = tool.params.filter { it.required && args.text(it.name).isEmpty() }
         if (missing.isNotEmpty()) {
             return ToolResult("error: $name needs ${missing.joinToString { it.name }}. Ask the user if you don't know.")
         }
         // A model that repeats itself doesn't start the same timer twice.
-        val key = "$name $arguments"
+        val key = "$name $normalized"
         done[key]?.let { return it }
         done[key] = ToolResult("error: $name did not finish.")
         onStatusUpdate?.invoke(tool.status(args) + "...")
@@ -75,5 +76,24 @@ class PhoneToolRunner(
         }
         done[key] = result
         return result
+    }
+
+    /** Repairs common small-model parameter aliases (e.g. `duration` or `minutes` for `set_timer`). */
+    private fun normalizeArgs(name: String, raw: JsonObject): JsonObject {
+        if (name != "set_timer" || ToolArgs(raw).text("length").isNotEmpty()) return raw
+        val copy = raw.deepCopy()
+        val args = ToolArgs(copy)
+        val alias = listOf("duration", "time", "duration_seconds", "timer").firstNotNullOfOrNull { key ->
+            args.text(key).takeIf { it.isNotEmpty() }?.let { value ->
+                if (key == "duration_seconds" && value.all { it.isDigit() }) "$value seconds" else value
+            }
+        }
+        val combined = alias ?: buildList {
+            args.text("hours").takeIf { it.isNotEmpty() }?.let { add("$it hours") }
+            args.text("minutes").takeIf { it.isNotEmpty() }?.let { add("$it minutes") }
+            args.text("seconds").takeIf { it.isNotEmpty() }?.let { add("$it seconds") }
+        }.joinToString(" ")
+        if (combined.isNotEmpty()) copy.addProperty("length", combined)
+        return copy
     }
 }

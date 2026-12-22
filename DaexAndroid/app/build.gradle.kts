@@ -38,6 +38,7 @@ android {
         targetSdk = 36
         versionCode = versionCodeFromName(appVersionName)
         versionName = appVersionName
+        manifestPlaceholders["appLabel"] = "Daex"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -66,6 +67,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "Daex Dev"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

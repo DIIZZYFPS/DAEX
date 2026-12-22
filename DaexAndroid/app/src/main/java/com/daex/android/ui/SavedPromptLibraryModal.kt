@@ -1,30 +1,31 @@
 package com.daex.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daex.android.framework.Message
+import com.daex.android.ui.components.Group
+import com.daex.android.ui.components.ListRow
+import com.daex.android.ui.components.SectionLabel
+import com.daex.android.ui.components.WordButton
 import com.daex.android.ui.theme.DaexTheme
 
+@Suppress("FunctionNaming")
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedPromptLibraryModal(
     visible: Boolean,
@@ -33,142 +34,43 @@ fun SavedPromptLibraryModal(
     onUsePrompt: (Message) -> Unit,
     onUnpin: (Message) -> Unit
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 })
+    if (!visible) return
+    val tones = DaexTheme.colors.tones
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = DaexTheme.colors.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = tones.faint) }
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .clickable { onClose() },
-            contentAlignment = Alignment.BottomCenter
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.6f)
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(DaexTheme.colors.background.copy(alpha = 0.95f))
-                    .border(
-                        width = 0.5.dp,
-                        color = DaexTheme.colors.onBackground.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                    )
-                    .clickable(enabled = false, onClick = {})
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(DaexTheme.colors.onBackground.copy(alpha = 0.2f))
-                        .align(Alignment.CenterHorizontally)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        BasicText(
-                            text = "saved prompts",
-                            style = DaexTheme.typography.h2.copy(
-                                color = DaexTheme.colors.primary,
-                                letterSpacing = 2.sp,
-                                fontSize = 16.sp
-                            )
-                        )
-                        BasicText(
-                            text = "pinned messages, ready to reuse",
-                            style = DaexTheme.typography.mono.copy(
-                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
-                                fontSize = 11.sp
-                            )
-                        )
-                    }
-                }
-
-                if (pinnedMessages.isEmpty()) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        BasicText(
-                            text = "No pinned messages yet.\nTap \"pin\" on any message to save it here.",
-                            style = DaexTheme.typography.mono.copy(
-                                color = DaexTheme.colors.onBackground.copy(alpha = 0.4f),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                        )
-                    }
+            SectionLabel("saved prompts", Modifier.padding(top = 0.dp))
+            BasicText(
+                text = if (pinnedMessages.isEmpty()) {
+                    "No pinned messages yet. Tap “pin” on any message to save it here."
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(pinnedMessages, key = { _, msg -> msg.id }) { _, msg ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(DaexTheme.colors.onBackground.copy(alpha = 0.02f))
-                                    .border(0.5.dp, DaexTheme.colors.onBackground.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { onUsePrompt(msg) }
-                                            .padding(14.dp)
-                                    ) {
-                                        BasicText(
-                                            text = if (msg.role == "user") "you" else "ICARUS",
-                                            style = DaexTheme.typography.mono.copy(
-                                                color = DaexTheme.colors.primary.copy(alpha = 0.6f),
-                                                fontSize = 9.sp
-                                            )
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        BasicText(
-                                            text = msg.content,
-                                            style = DaexTheme.typography.body2.copy(
-                                                color = DaexTheme.colors.onBackground.copy(alpha = 0.85f)
-                                            ),
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(end = 14.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(DaexTheme.colors.error.copy(alpha = 0.12f))
-                                            .border(0.5.dp, DaexTheme.colors.error.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                                            .clickable { onUnpin(msg) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        BasicText(
-                                            text = "unpin",
-                                            style = DaexTheme.typography.mono.copy(
-                                                color = DaexTheme.colors.error,
-                                                fontSize = 9.sp
-                                            )
-                                        )
-                                    }
-                                }
-                            }
+                    "Tap a saved prompt to drop it into the input box."
+                },
+                style = DaexTheme.typography.body2.copy(color = tones.tool, lineHeight = 20.sp),
+                modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)
+            )
+            if (pinnedMessages.isNotEmpty()) {
+                Group {
+                    pinnedMessages.forEach { msg ->
+                        val preview = msg.content.replace('\n', ' ').trim().take(PREVIEW_CHARS)
+                        val who = if (msg.role == "user") "you" else "ICARUS"
+                        ListRow(
+                            title = preview,
+                            about = who,
+                            modifier = Modifier.clickable(role = Role.Button) { onUsePrompt(msg) }
+                        ) {
+                            WordButton("unpin", color = DaexTheme.colors.error) { onUnpin(msg) }
                         }
                     }
                 }
@@ -176,3 +78,5 @@ fun SavedPromptLibraryModal(
         }
     }
 }
+
+private const val PREVIEW_CHARS = 120
